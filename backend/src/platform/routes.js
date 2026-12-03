@@ -1,0 +1,184 @@
+/**
+ * Super Admin API (/api/platform) and the company scope used by /api/dms and /api/service-crm.
+ */
+import { Router } from 'express';
+import jwt from 'jsonwebtoken';
+import { env } from '../config/env.js';
+import User from '../models/User.model.js';
+import { authenticate } from '../middleware/auth.middleware.js';
+import { sendSuccess, sendCreated, sendError } from '../utils/apiResponse.js';
+import { asyncHandler } from '../utils/asyncHandler.js';
+import { logAudit } from '../services/audit.service.js';
+import { runWithCompany, initCompanyDatabase } from './tenant.js';
+import {
+  PlatformCompany, PlatformLogin, PlatformSuperAdmin, DEFAULT_COMPANY_CODE, companyDbName, ensureDefaultCompany, getCompany, clearCompanyCache,
+} from './models.js';
+import { DmsProfile, DmsLocation } from '../dms/models/master.models.js';
+import { DmsInvoice, DmsPurchaseOrder } from '../dms/models/txn.models.js';
+import { CrmUserProfile } from '../crm/models/crm.masters.js';
+import { CrmJob } from '../crm/models/crm.job.js';
+
+const SECRET = `${env.jwtAccessSecret}::platform`;
+const STRONG = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}$/;
+const MODULE_NAME = { dms: 'Distributor', service: 'Service' };
+
+/* ───────── company scope for the Distributor and Service APIs ───────── */
+export const companyScope = (module) => (req, res, next) => authenticate(req, res, async () => {
+  try {
+    const login = await PlatformLogin.findOne({ user: req.user._id }).select('company').lean();
+    const company = await getCompany(login?.company || DEFAULT_COMPANY_CODE);
+    if (!company) return sendError(res, { message: 'Company not found', statusCode: 403 });
+    if (company.status !== 'Active') return sendError(res, { message: `${company.name} is suspended. Contact the administrator.`, statusCode: 403 });
+    if (!company.modules?.[module]) return sendError(res, { message: `The ${MODULE_NAME[module]} panel is not enabled for ${company.name}.`, statusCode: 403 });
+    req.company = company;
+    return runWithCompany(company, () => next());
+  } catch (e) {
+    return next(e);
+  }
+});
+
+/** Resolves the user record for a Login ID of any company (used by the shared sign-in). */
+export async function userIdForLogin(loginId) {
+  await ensureDefaultCompany();
+  const hit = await PlatformLogin.findOne({ loginId: String(loginId).toUpperCase() }).select('user').lean();
+  return hit?.user || null;
+}
+
+/* ───────── Super Admin ───────── */
+const router = Router();
+
+async function superAuth(req, res, next) {
+  try {
+    const h = req.headers.authorization || '';
+    const t = h.startsWith('Bearer ') ? h.slice(7) : '';
+    const d = jwt.verify(t, SECRET);
+    if (d.typ !== 'platform') throw new Error('bad token');
+    const sa = await PlatformSuperAdmin.findById(d.sa).lean();
+    if (!sa?.isActive) throw new Error('inactive');
+    req.superAdmin = sa;
+    return next();
+  } catch {
+    return sendError(res, { message: 'Super Admin sign in required', statusCode: 401 });
+  }
+}
+
+router.post('/auth/login', asyncHandler(async (req, res) => {
+  const loginId = String(req.body?.loginId || '').toUpperCase().trim();
+  const password = String(req.body?.password || '');
+  const sa = await PlatformSuperAdmin.findOne({ loginId }).select('+password');
+  const fail = () => sendError(res, { message: 'Invalid User ID or Password', statusCode: 401 });
+  if (!sa || !sa.isActive) return fail();
+  if (sa.lockedUntil && sa.lockedUntil > new Date()) return sendError(res, { message: 'Too many attempts. Try again in 15 minutes.', statusCode: 429 });
+  const ok = await (await import('bcryptjs')).default.compare(password, sa.password).catch(() => false);
+  if (!ok) {
+    sa.failedAttempts += 1;
+    if (sa.failedAttempts >= 5) { sa.lockedUntil = new Date(Date.now() + 15 * 60_000); sa.failedAttempts = 0; }
+    await sa.save();
+    logAudit({ action: 'PLATFORM_LOGIN_FAILED', user: loginId, module: 'PLATFORM', ip: req.ip });
+    return fail();
+  }
+  sa.failedAttempts = 0; sa.lockedUntil = undefined; sa.lastLoginAt = new Date();
+  await sa.save();
+  logAudit({ action: 'PLATFORM_LOGIN', user: loginId, module: 'PLATFORM', ip: req.ip });
+  const token = jwt.sign({ sa: String(sa._id), typ: 'platform' }, SECRET, { expiresIn: '8h' });
+  return sendSuccess(res, { data: { token, name: sa.name, loginId: sa.loginId } });
+}));
+
+router.use(superAuth);
+
+router.get('/auth/me', (req, res) => sendSuccess(res, { data: { name: req.superAdmin.name, loginId: req.superAdmin.loginId } }));
+
+async function statsOf(company) {
+  return runWithCompany(company, async () => {
+    const [dmsUsers, crmUsers, locations, invoices, pos, jobs, openJobs] = await Promise.all([
+      DmsProfile.countDocuments(), CrmUserProfile.countDocuments(), DmsLocation.countDocuments(), DmsInvoice.countDocuments(),
+      DmsPurchaseOrder.countDocuments(), CrmJob.countDocuments(), CrmJob.countDocuments({ status: { $nin: ['Handover', 'Cancel', 'RWR', 'BER'] } }),
+    ]);
+    return { dmsUsers, crmUsers, locations, invoices, pos, jobs, openJobs };
+  });
+}
+
+router.get('/companies', asyncHandler(async (_req, res) => {
+  await ensureDefaultCompany();
+  const list = await PlatformCompany.find().sort({ isDefault: -1, createdAt: 1 }).lean();
+  const rows = await Promise.all(list.map(async (c) => ({ ...c, stats: await statsOf(c).catch(() => null) })));
+  sendSuccess(res, { data: rows });
+}));
+
+router.post('/companies', asyncHandler(async (req, res) => {
+  const b = req.body || {};
+  const code = String(b.code || '').toUpperCase().trim();
+  const name = String(b.name || '').trim();
+  const adminLoginId = String(b.adminLoginId || '').toUpperCase().trim();
+  const adminName = String(b.adminName || '').trim() || `${name} Admin`;
+  const modules = { dms: b.modules?.dms !== false, service: b.modules?.service !== false };
+  const errors = {};
+  if (!/^[A-Z0-9]{2,12}$/.test(code)) errors.code = ['2–12 letters/digits'];
+  if (!name) errors.name = ['Required'];
+  if (!/^[A-Z0-9]{3,30}$/.test(adminLoginId)) errors.adminLoginId = ['3–30 letters/digits'];
+  if (!STRONG.test(String(b.adminPassword || ''))) errors.adminPassword = ['At least 8 characters with upper case, lower case, a digit and a symbol'];
+  if (!modules.dms && !modules.service) errors.modules = ['Choose Distributor, Service or both'];
+  if (Object.keys(errors).length) return sendError(res, { message: 'Please correct the highlighted fields', statusCode: 422, errors });
+  await ensureDefaultCompany();
+  if (await PlatformCompany.findOne({ code })) return sendError(res, { message: `Company code ${code} already exists`, statusCode: 409, errors: { code: ['Already exists'] } });
+  if (await PlatformLogin.findOne({ loginId: adminLoginId })) return sendError(res, { message: `Login ID ${adminLoginId} is already in use`, statusCode: 409, errors: { adminLoginId: ['Already in use'] } });
+
+  const company = (await PlatformCompany.create({
+    code, name, dbName: companyDbName(code), modules, adminLoginId, address: b.address, gstNo: b.gstNo, phone: b.phone, email: b.email, createdBy: req.superAdmin.loginId,
+  })).toObject();
+  clearCompanyCache();
+  try {
+    await runWithCompany(company, async () => {
+      await initCompanyDatabase(company);
+      const user = await User.create({
+        email: `${adminLoginId.toLowerCase()}@${code.toLowerCase()}.company.local`,
+        phone: `8${String(Date.now()).slice(-5)}${Math.floor(1000 + Math.random() * 9000)}`,
+        password: await User.hashPassword(String(b.adminPassword)),
+        firstName: adminName, lastName: 'Admin', role: 'DMS_USER', isActive: true,
+      });
+      if (modules.dms) await DmsProfile.create({ user: user._id, loginId: adminLoginId, displayName: adminName, userType: 'Admin', status: 'Active' });
+      if (modules.service) await CrmUserProfile.create({ user: user._id, loginId: adminLoginId, displayName: adminName, crmRole: 'Admin', userType: 'Admin', status: 'Active' });
+      await PlatformLogin.updateOne({ loginId: adminLoginId }, { $set: { company: code, user: user._id } }, { upsert: true });
+    });
+  } catch (e) {
+    await PlatformCompany.deleteOne({ code }); // nothing half-made stays behind
+    clearCompanyCache();
+    throw e;
+  }
+  logAudit({ action: 'PLATFORM_COMPANY_CREATE', user: req.superAdmin.loginId, module: 'PLATFORM', metadata: { code, name, modules, adminLoginId }, ip: req.ip });
+  return sendCreated(res, { data: company, message: `Company ${name} created. Admin Login ID: ${adminLoginId}` });
+}));
+
+router.patch('/companies/:code', asyncHandler(async (req, res) => {
+  const c = await PlatformCompany.findOne({ code: String(req.params.code).toUpperCase() });
+  if (!c) return sendError(res, { message: 'Company not found', statusCode: 404 });
+  const b = req.body || {};
+  if (b.status && c.isDefault && b.status !== 'Active') return sendError(res, { message: 'The default company cannot be suspended', statusCode: 422 });
+  if (b.status) c.status = b.status === 'Suspended' ? 'Suspended' : 'Active';
+  if (b.name) c.name = String(b.name).trim();
+  if (b.modules && c.isDefault) return sendError(res, { message: 'The panels of the default company cannot be switched off here', statusCode: 422 });
+  if (b.modules) {
+    const m = { dms: b.modules.dms !== false, service: b.modules.service !== false };
+    if (!m.dms && !m.service) return sendError(res, { message: 'Keep at least one panel enabled', statusCode: 422 });
+    c.modules = m;
+  }
+  for (const k of ['address', 'gstNo', 'phone', 'email']) if (b[k] !== undefined) c[k] = b[k];
+  await c.save();
+  clearCompanyCache();
+  logAudit({ action: 'PLATFORM_COMPANY_UPDATE', user: req.superAdmin.loginId, module: 'PLATFORM', metadata: { code: c.code, status: c.status, modules: c.modules }, ip: req.ip });
+  return sendSuccess(res, { data: c, message: 'Company updated' });
+}));
+
+router.post('/companies/:code/admin-password', asyncHandler(async (req, res) => {
+  const c = await PlatformCompany.findOne({ code: String(req.params.code).toUpperCase() }).lean();
+  if (!c) return sendError(res, { message: 'Company not found', statusCode: 404 });
+  if (c.isDefault) return sendError(res, { message: 'Reset HAION users from its own Admin panel', statusCode: 422 });
+  if (!STRONG.test(String(req.body?.password || ''))) return sendError(res, { message: 'At least 8 characters with upper case, lower case, a digit and a symbol', statusCode: 422 });
+  const login = await PlatformLogin.findOne({ loginId: c.adminLoginId, company: c.code }).lean();
+  if (!login) return sendError(res, { message: 'Company admin login not found', statusCode: 404 });
+  await User.updateOne({ _id: login.user }, { $set: { password: await User.hashPassword(String(req.body.password)), refreshTokens: [] } });
+  logAudit({ action: 'PLATFORM_ADMIN_PASSWORD_RESET', user: req.superAdmin.loginId, module: 'PLATFORM', metadata: { code: c.code }, ip: req.ip });
+  return sendSuccess(res, { message: `Password reset for ${c.adminLoginId}` });
+}));
+
+export default router;

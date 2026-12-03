@@ -5,6 +5,8 @@
  * masters, models, parts, and user profiles in `crm_*` collections.
  */
 import mongoose from 'mongoose';
+import { tenantModel } from '../../platform/tenant.js';
+import { loginIdGuard } from '../../platform/loginGuard.js';
 
 const { Schema } = mongoose;
 const STATUS = ['Active', 'Deactive'];
@@ -35,7 +37,8 @@ const crmUserProfileSchema = new Schema(
   },
   { timestamps: true, collection: 'crm_user_profiles' },
 );
-export const CrmUserProfile = mongoose.models.CrmUserProfile || mongoose.model('CrmUserProfile', crmUserProfileSchema);
+loginIdGuard(crmUserProfileSchema, (msg) => Object.assign(new Error(msg), { name: 'CrmError', statusCode: 409, errors: { loginId: [msg] } }));
+export const CrmUserProfile = tenantModel('CrmUserProfile', crmUserProfileSchema);
 
 /* Generic CRM lookup masters */
 export const CRM_MASTER_TYPES = [
@@ -73,7 +76,7 @@ const crmMasterSchema = new Schema(
   { timestamps: true, collection: 'crm_masters' },
 );
 crmMasterSchema.index({ type: 1, name: 1, code: 1 });
-export const CrmMaster = mongoose.models.CrmMaster || mongoose.model('CrmMaster', crmMasterSchema);
+export const CrmMaster = tenantModel('CrmMaster', crmMasterSchema);
 
 /* Service CRM Model Master */
 const crmModelSchema = new Schema(
@@ -106,7 +109,7 @@ const crmModelSchema = new Schema(
   },
   { timestamps: true, collection: 'crm_models' },
 );
-export const CrmModel = mongoose.models.CrmModel || mongoose.model('CrmModel', crmModelSchema);
+export const CrmModel = tenantModel('CrmModel', crmModelSchema);
 
 /* Service CRM Partcode Master */
 const crmPartSchema = new Schema(
@@ -132,7 +135,7 @@ const crmPartSchema = new Schema(
   },
   { timestamps: true, collection: 'crm_parts' },
 );
-export const CrmPart = mongoose.models.CrmPart || mongoose.model('CrmPart', crmPartSchema);
+export const CrmPart = tenantModel('CrmPart', crmPartSchema);
 
 /* Counter helper for CRM document sequences */
 const crmCounterSchema = new Schema(
@@ -142,7 +145,7 @@ const crmCounterSchema = new Schema(
   },
   { collection: 'crm_counters' },
 );
-export const CrmCounter = mongoose.models.CrmCounter || mongoose.model('CrmCounter', crmCounterSchema);
+export const CrmCounter = tenantModel('CrmCounter', crmCounterSchema);
 
 export async function nextCrmSeq(key) {
   const doc = await CrmCounter.findByIdAndUpdate(key, { $inc: { seq: 1 } }, { upsert: true, new: true });

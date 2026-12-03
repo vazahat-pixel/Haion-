@@ -7,7 +7,8 @@ export function PageTitle({ icon: Icon, children }) {
   useEffect(() => {
     const prev = document.title;
     const text = [].concat(children).filter((c) => typeof c === 'string' || typeof c === 'number').join('');
-    document.title = window.location.pathname.startsWith('/distributor/service') ? `${text || 'Service'} | Service CRM` : `${text || 'Distributor'} | DMS`;
+    const p = window.location.pathname;
+    document.title = p.startsWith('/super') ? `${text || 'Super Admin'} | Super Admin` : p.startsWith('/distributor/service') ? `${text || 'Service'} | Service CRM` : `${text || 'Distributor'} | DMS`;
     return () => { document.title = prev; };
   }, [children]);
   return <h1 className="dms-title">{Icon && <Icon />}{children}</h1>;

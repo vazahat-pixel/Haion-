@@ -2,6 +2,7 @@
  * Service CRM Inventory, PO/PNA, Dispatch, GRN, Ledger, Payment, Claim & Expense Models.
  */
 import mongoose from 'mongoose';
+import { tenantModel } from '../../platform/tenant.js';
 
 const { Schema } = mongoose;
 
@@ -22,7 +23,7 @@ const crmStockSchema = new Schema(
   { timestamps: true, collection: 'crm_stock' },
 );
 crmStockSchema.index({ location: 1, part: 1 }, { unique: true });
-export const CrmStock = mongoose.models.CrmStock || mongoose.model('CrmStock', crmStockSchema);
+export const CrmStock = tenantModel('CrmStock', crmStockSchema);
 
 /* Engineer-level parts stock */
 const crmEngineerStockSchema = new Schema(
@@ -36,7 +37,7 @@ const crmEngineerStockSchema = new Schema(
   { timestamps: true, collection: 'crm_engineer_stock' },
 );
 crmEngineerStockSchema.index({ location: 1, engineer: 1, part: 1 }, { unique: true });
-export const CrmEngineerStock = mongoose.models.CrmEngineerStock || mongoose.model('CrmEngineerStock', crmEngineerStockSchema);
+export const CrmEngineerStock = tenantModel('CrmEngineerStock', crmEngineerStockSchema);
 
 /* Stock Movement Ledger */
 const crmStockLedgerSchema = new Schema(
@@ -55,7 +56,7 @@ const crmStockLedgerSchema = new Schema(
   },
   { timestamps: true, collection: 'crm_stock_ledger' },
 );
-export const CrmStockLedger = mongoose.models.CrmStockLedger || mongoose.model('CrmStockLedger', crmStockLedgerSchema);
+export const CrmStockLedger = tenantModel('CrmStockLedger', crmStockLedgerSchema);
 
 /* PNA Bucket (pending parts for jobs at ASP before PO is raised) */
 const crmPnaBucketSchema = new Schema(
@@ -72,7 +73,7 @@ const crmPnaBucketSchema = new Schema(
   },
   { timestamps: true, collection: 'crm_pna_bucket' },
 );
-export const CrmPnaBucket = mongoose.models.CrmPnaBucket || mongoose.model('CrmPnaBucket', crmPnaBucketSchema);
+export const CrmPnaBucket = tenantModel('CrmPnaBucket', crmPnaBucketSchema);
 
 /* Purchase Orders: PNA, MSL (ASP → WH), VENDOR (WH → Vendor) */
 const crmPoLineSchema = new Schema(
@@ -120,7 +121,7 @@ const crmPoSchema = new Schema(
   },
   { timestamps: true, collection: 'crm_pos' },
 );
-export const CrmPo = mongoose.models.CrmPo || mongoose.model('CrmPo', crmPoSchema);
+export const CrmPo = tenantModel('CrmPo', crmPoSchema);
 
 /* Dispatch / Invoice / Challan / STN / Purchase Return / Faulty Dispatch / Retail Invoice */
 const crmDispatchLineSchema = new Schema(
@@ -185,7 +186,7 @@ const crmDispatchSchema = new Schema(
   },
   { timestamps: true, collection: 'crm_dispatches' },
 );
-export const CrmDispatch = mongoose.models.CrmDispatch || mongoose.model('CrmDispatch', crmDispatchSchema);
+export const CrmDispatch = tenantModel('CrmDispatch', crmDispatchSchema);
 
 /* GRN (Vendor PO Gate Entry + Receive GRN + Local GRN) */
 const crmGrnSchema = new Schema(
@@ -214,7 +215,7 @@ const crmGrnSchema = new Schema(
   },
   { timestamps: true, collection: 'crm_grns' },
 );
-export const CrmGrn = mongoose.models.CrmGrn || mongoose.model('CrmGrn', crmGrnSchema);
+export const CrmGrn = tenantModel('CrmGrn', crmGrnSchema);
 
 /* Party Account Ledger (Main / Security / Claim) */
 const crmLedgerSchema = new Schema(
@@ -231,7 +232,7 @@ const crmLedgerSchema = new Schema(
   },
   { timestamps: true, collection: 'crm_ledgers' },
 );
-export const CrmLedger = mongoose.models.CrmLedger || mongoose.model('CrmLedger', crmLedgerSchema);
+export const CrmLedger = tenantModel('CrmLedger', crmLedgerSchema);
 
 /* Payment (ASP → WH) */
 const crmPaymentSchema = new Schema(
@@ -254,7 +255,7 @@ const crmPaymentSchema = new Schema(
   },
   { timestamps: true, collection: 'crm_payments' },
 );
-export const CrmPayment = mongoose.models.CrmPayment || mongoose.model('CrmPayment', crmPaymentSchema);
+export const CrmPayment = tenantModel('CrmPayment', crmPaymentSchema);
 
 /* Claims (Labour / Travel / Partner) */
 const crmClaimSchema = new Schema(
@@ -274,7 +275,7 @@ const crmClaimSchema = new Schema(
   },
   { timestamps: true, collection: 'crm_claims' },
 );
-export const CrmClaim = mongoose.models.CrmClaim || mongoose.model('CrmClaim', crmClaimSchema);
+export const CrmClaim = tenantModel('CrmClaim', crmClaimSchema);
 
 /* Expenses */
 const crmExpenseSchema = new Schema(
@@ -293,4 +294,4 @@ const crmExpenseSchema = new Schema(
   },
   { timestamps: true, collection: 'crm_expenses' },
 );
-export const CrmExpense = mongoose.models.CrmExpense || mongoose.model('CrmExpense', crmExpenseSchema);
+export const CrmExpense = tenantModel('CrmExpense', crmExpenseSchema);

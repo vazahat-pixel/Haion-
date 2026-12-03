@@ -4,6 +4,7 @@ import { asyncHandler } from '../../utils/asyncHandler.js';
 import { sendSuccess, sendCreated, sendPaginated } from '../../utils/apiResponse.js';
 import { parsePagination } from '../../utils/pagination.util.js';
 import User from '../../models/User.model.js';
+import { loginIdTaken } from '../../platform/loginGuard.js';
 import {
   DmsMaster, MASTER_TYPES, DmsHsn, DmsProduct, DmsLocation, DmsVendor, DmsCustomer, DmsPrice,
   DmsScheme, DmsProfile, DMS_USER_TYPES, DMS_USER_TYPE_CODES, DMS_REGIONS, LOCATION_TYPES,
@@ -271,7 +272,7 @@ router.get('/users', requirePage('m_users'), asyncHandler(async (req, res) => {
   if (req.query.userType) q.userType = req.query.userType;
   if (req.query.search) q.$or = [{ loginId: new RegExp(esc(req.query.search), 'i') }, { displayName: new RegExp(esc(req.query.search), 'i') }];
   const [rows, total] = await Promise.all([
-    DmsProfile.find(q).select('-profileImg -history').populate('user', 'email phone isActive').populate('location', 'name code').sort({ createdAt: -1 }).skip(skip).limit(perPage).lean(),
+    DmsProfile.find(q).select('-profileImg -history').populate({ path: 'user', select: 'email phone isActive', model: User }).populate('location', 'name code').sort({ createdAt: -1 }).skip(skip).limit(perPage).lean(),
     DmsProfile.countDocuments(q),
   ]);
   sendPaginated(res, { data: rows, total, page, perPage });
@@ -284,7 +285,7 @@ router.get('/users/:id/history', requirePage('m_users'), asyncHandler(async (req
 }));
 router.get('/users/:id', requirePage('m_users'), asyncHandler(async (req, res) => {
   if (!isId(req.params.id)) throw new DmsError('Invalid id', 400);
-  const p = await DmsProfile.findById(req.params.id).select('-history').populate('user', 'email phone isActive').populate('location', 'name code').lean();
+  const p = await DmsProfile.findById(req.params.id).select('-history').populate({ path: 'user', select: 'email phone isActive', model: User }).populate('location', 'name code').lean();
   if (!p) throw new DmsError('Not found', 404);
   sendSuccess(res, { data: p });
 }));
@@ -304,6 +305,7 @@ router.post('/users', requirePage('m_users'), asyncHandler(async (req, res) => {
     ? String(req.body.loginId).toUpperCase()
     : `${loc ? (loc.code.startsWith('IN') ? 'INUSR' : 'DEUSR') + loc.code.slice(2, 6) : 'INUSR'}${await nextSeq('USR')}`;
   const [firstName, ...rest] = String(displayName).trim().split(/\s+/);
+  if (await loginIdTaken(loginId)) throw new DmsError(`Login ID ${loginId} is already in use`, 409, { loginId: ['Already in use'] });
   const user = await User.create({
     email: String(email).toLowerCase(), password: await User.hashPassword(String(password)), firstName, lastName: rest.join(' ') || '-', phone,
     role: 'DMS_USER', isActive: status === 'Active',

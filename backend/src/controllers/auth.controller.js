@@ -5,6 +5,7 @@ import { getPermissionsForRole } from '../services/permission.service.js';
 import User from '../models/User.model.js';
 import { DmsProfile } from '../dms/models/master.models.js';
 import { CrmUserProfile } from '../crm/models/crm.masters.js';
+import { userIdForLogin } from '../platform/routes.js';
 import { sendSuccess, sendError, sendCreated } from '../utils/apiResponse.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { logAudit } from '../services/audit.service.js';
@@ -45,6 +46,11 @@ export const login = asyncHandler(async (req, res) => {
   }).select('+password +refreshTokens +failedLoginAttempts +lockedUntil');
 
   // Distributor (DMS) or Service CRM users may sign in with their Login ID, e.g. INUSRBRUP141 / PY0003
+  if (!user && /^[a-z0-9]{3,30}$/i.test(loginInput)) {
+    // Login IDs of every company are registered in the platform login registry
+    const uid = await userIdForLogin(loginInput);
+    if (uid) user = await User.findById(uid).select('+password +refreshTokens +failedLoginAttempts +lockedUntil');
+  }
   if (!user && /^[a-z0-9]{3,30}$/i.test(loginInput)) {
     const profile = (await DmsProfile.findOne({ loginId: loginInput.toUpperCase() }).select('user').lean())
       || (await CrmUserProfile.findOne({ loginId: loginInput.toUpperCase() }).select('user').lean());

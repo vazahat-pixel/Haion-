@@ -3,6 +3,7 @@
  * documents), stock, serials, stock ledger, payments and party ledger.
  */
 import mongoose from 'mongoose';
+import { tenantModel } from '../../platform/tenant.js';
 
 const { Schema } = mongoose;
 
@@ -11,7 +12,7 @@ const counterSchema = new Schema(
   { key: { type: String, required: true, unique: true }, seq: { type: Number, default: 0 } },
   { collection: 'dms_counters' },
 );
-export const DmsCounter = mongoose.models.DmsCounter || mongoose.model('DmsCounter', counterSchema);
+export const DmsCounter = tenantModel('DmsCounter', counterSchema);
 
 /* Party reference: either a DMS location, a vendor or a retail customer */
 const partySchema = new Schema(
@@ -112,7 +113,7 @@ const poSchema = new Schema(
   },
   { timestamps: true, collection: 'dms_purchase_orders' },
 );
-export const DmsPurchaseOrder = mongoose.models.DmsPurchaseOrder || mongoose.model('DmsPurchaseOrder', poSchema);
+export const DmsPurchaseOrder = tenantModel('DmsPurchaseOrder', poSchema);
 
 /* Invoice-type documents (anything that moves stock between parties).
  * kind:
@@ -188,7 +189,7 @@ invoiceSchema.index({ 'from.location': 1, kind: 1 });
 invoiceSchema.index({ 'to.location': 1, kind: 1 });
 invoiceSchema.index({ invoiceDate: -1, kind: 1 }); // home dashboard / reports by period
 invoiceSchema.index({ createdAt: -1 });
-export const DmsInvoice = mongoose.models.DmsInvoice || mongoose.model('DmsInvoice', invoiceSchema);
+export const DmsInvoice = tenantModel('DmsInvoice', invoiceSchema);
 
 /* Stock per location × product, in three buckets */
 const stockSchema = new Schema(
@@ -203,7 +204,7 @@ const stockSchema = new Schema(
   { timestamps: true, collection: 'dms_stock' },
 );
 stockSchema.index({ location: 1, product: 1 }, { unique: true });
-export const DmsStock = mongoose.models.DmsStock || mongoose.model('DmsStock', stockSchema);
+export const DmsStock = tenantModel('DmsStock', stockSchema);
 
 /* Serial / IMEI register */
 const serialSchema = new Schema(
@@ -228,7 +229,7 @@ const serialSchema = new Schema(
   },
   { timestamps: true, collection: 'dms_serials' },
 );
-export const DmsSerial = mongoose.models.DmsSerial || mongoose.model('DmsSerial', serialSchema);
+export const DmsSerial = tenantModel('DmsSerial', serialSchema);
 
 /* Stock ledger — one row per stock movement */
 const stockLedgerSchema = new Schema(
@@ -247,7 +248,7 @@ const stockLedgerSchema = new Schema(
   },
   { timestamps: true, collection: 'dms_stock_ledger' },
 );
-export const DmsStockLedger = mongoose.models.DmsStockLedger || mongoose.model('DmsStockLedger', stockLedgerSchema);
+export const DmsStockLedger = tenantModel('DmsStockLedger', stockLedgerSchema);
 
 /* Payment receive + account adjustment */
 const paymentSchema = new Schema(
@@ -279,7 +280,7 @@ const paymentSchema = new Schema(
   },
   { timestamps: true, collection: 'dms_payments' },
 );
-export const DmsPayment = mongoose.models.DmsPayment || mongoose.model('DmsPayment', paymentSchema);
+export const DmsPayment = tenantModel('DmsPayment', paymentSchema);
 
 /* Party ledger. Convention: `party` is the location whose account is affected.
  * DR = party owes more (invoice raised on it); CR = party paid / credited. */
@@ -298,4 +299,4 @@ const ledgerSchema = new Schema(
   },
   { timestamps: true, collection: 'dms_ledger' },
 );
-export const DmsLedger = mongoose.models.DmsLedger || mongoose.model('DmsLedger', ledgerSchema);
+export const DmsLedger = tenantModel('DmsLedger', ledgerSchema);

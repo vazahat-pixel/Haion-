@@ -30,6 +30,7 @@ router.get('/me', (req, res) => sendSuccess(res, {
       locationType: req.crm.location.locationType,
     } : null,
     pages: req.crm.pages,
+    company: req.company ? { code: req.company.code, name: req.company.name, modules: req.company.modules } : null,
   },
 }));
 

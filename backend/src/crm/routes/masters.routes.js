@@ -5,6 +5,7 @@ import User from '../../models/User.model.js';
 import { DmsMaster, DmsHsn, DmsLocation, DmsVendor } from '../../dms/models/master.models.js';
 import { CrmMaster, CRM_MASTER_TYPES, CrmModel, CrmPart, CrmUserProfile, nextCrmSeq } from '../models/crm.masters.js';
 import { CrmError, requireCrmRole } from '../middleware/context.js';
+import { loginIdTaken } from '../../platform/loginGuard.js';
 
 const router = Router();
 
@@ -157,7 +158,7 @@ router.post('/users', requireCrmRole('Admin', 'ASP', 'Call Center'), asyncHandle
   if (!/^[A-Z0-9_]{3,30}$/i.test(String(loginId).trim())) throw new CrmError('Login ID must be 3–30 letters/digits', 422, { loginId: ['Invalid'] });
   const cleanLogin = loginId.toUpperCase().trim();
   const exists = await CrmUserProfile.findOne({ loginId: cleanLogin });
-  if (exists) throw new CrmError('Login ID already exists', 409);
+  if (exists || await loginIdTaken(cleanLogin)) throw new CrmError('Login ID already exists', 409, { loginId: ['Already in use'] });
 
   const userEmail = `${cleanLogin.toLowerCase()}@crm.local`;
   const userPhone = `9${String(Date.now()).slice(-5)}${Math.floor(1000 + Math.random() * 9000)}`;

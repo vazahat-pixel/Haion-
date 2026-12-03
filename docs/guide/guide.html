@@ -53,6 +53,7 @@
     <li>Prints</li>
     <li>Setting up a new company / location</li>
     <li>Glossary and FAQ</li>
+    <li>Super Admin and multiple companies</li>
   </ol>
 </section>
 
@@ -330,6 +331,25 @@
   <h4>Warranty shows OUT but the customer has a bill.</h4><p>Check the purchase date and the model's Customer Warranty Days. ASPs can correct details in Job Details Edit; brand exceptions go through Request For Approval → Warranty Period Relaxation.</p>
   <h4>Stock looks wrong.</h4><p>Open Stock Movement / Item Ledger for the part — every change is listed with its document. Use Stock Adjustment (with a remark) only after checking.</p>
   <h4>Why is a claim smaller than the rate?</h4><p>Jobs closed after the claim master's TAT window are paid at the claim %; jobs without a matching claim rate are not claimable.</p>
+</section>
+
+<section class="chapter">
+  <h2>13. Super Admin and multiple companies</h2>
+  <p>The Super Admin runs more than one company on the same system. Each company has its <b>own Distributor panel and own Service panel</b>, with its own users, locations, masters and transactions, in its <b>own database</b>. One company can never see another company's data. The first company, HAION, is the existing data and is unchanged.</p>
+  <div class="box">Super Admin sign-in: <code>/super/login</code>. It is a separate account, not an ERP, Distributor or Service user.</div>
+  <h3>What the Super Admin does</h3>
+  <ul>
+    <li><b>Companies list</b> with status, panels, Distributor and Service users, locations, invoices, purchase orders and service jobs (with open jobs).</li>
+    <li><b>New Company</b>: name, code, contact and GST details, which panels (Distributor, Service or both) and the company Admin's Login ID and password.</li>
+    <li><b>Suspend / activate</b> a company (its users cannot use the panels while suspended), switch a panel on or off, and <b>reset the company Admin's password</b>.</li>
+  </ul>
+  <h3>Setting up a new company</h3>
+  <ol>
+    <li>Super Admin &rarr; New Company. Give the Admin Login ID and a strong password to the company.</li>
+    <li>The company Admin signs in at the normal Distributor or Service sign-in page. The panels start empty and show the company's name.</li>
+    <li>The Admin adds masters, locations and users, as in chapter 11.</li>
+  </ol>
+  <p><b>Login IDs are unique across all companies</b> so that one sign-in page can find the right company. Document numbers, part codes and model codes can repeat between companies. The HAION company cannot be suspended.</p>
 </section>
 
 </body>

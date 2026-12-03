@@ -279,3 +279,9 @@
 .dms .dms-main form > .dms-actions::before { content: ""; position: absolute; left: 18px; right: 18px; top: -1px; height: 3px; border-radius: 3px; background: linear-gradient(90deg, var(--dms-primary), var(--green)); transform: scaleX(var(--p, 0)); transform-origin: left; transition: transform .45s var(--ease); }
 .dms .dms-panel form > .dms-actions::before { display: none; }
 @media (max-width: 900px) { .dms .dms-form { padding: 24px 18px; } .dms .dms-main form > .dms-actions { flex-wrap: wrap; } }
+
+/* tall modals: header and buttons stay on screen, the body scrolls */
+.dms .dms-modal-bg { padding: 5vh 12px; }
+.dms .dms-modal { display: flex; flex-direction: column; max-height: 90vh; }
+.dms .dms-modal .bd { overflow-y: auto; overscroll-behavior: contain; }
+.dms .dms-modal .hd, .dms .dms-modal .ft { flex-shrink: 0; }

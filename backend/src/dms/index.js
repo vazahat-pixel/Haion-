@@ -30,6 +30,7 @@ router.get('/me', (req, res) => sendSuccess(res, {
     userType: req.dms.profile?.userType || 'Admin',
     location: req.dms.location ? { _id: req.dms.location._id, name: req.dms.location.name, code: req.dms.location.code } : null,
     pages: req.dms.pages,
+    company: req.company ? { code: req.company.code, name: req.company.name, modules: req.company.modules } : null,
   },
 }));
 

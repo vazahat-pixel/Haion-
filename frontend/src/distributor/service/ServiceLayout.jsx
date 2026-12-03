@@ -60,6 +60,7 @@ export default function ServiceLayout() {
           <div className="dms-logo"><b>{BRAND.name}<span>CRM</span></b></div>
           <div className="dms-user">
             <div>Welcome {me.displayName} ({me.loginId})</div>
+            {me.company && <div style={{ fontSize: 12, opacity: 0.85, marginTop: 2 }}>{me.company.name}</div>}
             <div className="dms-date">{longDate()} <button type="button" onClick={doLogout} title="Logout" aria-label="Logout"><Power size={13} /></button></div>
           </div>
           <ul className="dms-menu">

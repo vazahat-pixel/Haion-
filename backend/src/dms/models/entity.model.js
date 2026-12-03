@@ -3,6 +3,7 @@
  * and all HRMS records. Each type is described by entities.config.js.
  */
 import mongoose from 'mongoose';
+import { tenantModel } from '../../platform/tenant.js';
 
 const { Schema } = mongoose;
 
@@ -23,4 +24,4 @@ const entitySchema = new Schema(
 entitySchema.index({ type: 1, docNo: 1 }, { unique: true, partialFilterExpression: { docNo: { $type: 'string' } } });
 entitySchema.index({ type: 1, createdAt: -1 });
 
-export const DmsEntity = mongoose.models.DmsEntity || mongoose.model('DmsEntity', entitySchema);
+export const DmsEntity = tenantModel('DmsEntity', entitySchema);

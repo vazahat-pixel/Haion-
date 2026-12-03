@@ -4,6 +4,7 @@
  * estimates, approval requests, and handover / happy calling.
  */
 import mongoose from 'mongoose';
+import { tenantModel } from '../../platform/tenant.js';
 
 const { Schema } = mongoose;
 
@@ -57,7 +58,7 @@ const crmCustomerSchema = new Schema(
   },
   { timestamps: true, collection: 'crm_customers' },
 );
-export const CrmCustomer = mongoose.models.CrmCustomer || mongoose.model('CrmCustomer', crmCustomerSchema);
+export const CrmCustomer = tenantModel('CrmCustomer', crmCustomerSchema);
 
 const crmRegisteredProductSchema = new Schema(
   {
@@ -85,7 +86,7 @@ const crmRegisteredProductSchema = new Schema(
   },
   { timestamps: true, collection: 'crm_registered_products' },
 );
-export const CrmRegisteredProduct = mongoose.models.CrmRegisteredProduct || mongoose.model('CrmRegisteredProduct', crmRegisteredProductSchema);
+export const CrmRegisteredProduct = tenantModel('CrmRegisteredProduct', crmRegisteredProductSchema);
 
 const repairDetailSchema = new Schema(
   {
@@ -245,4 +246,4 @@ const crmJobSchema = new Schema(
   },
   { timestamps: true, collection: 'crm_jobs' },
 );
-export const CrmJob = mongoose.models.CrmJob || mongoose.model('CrmJob', crmJobSchema);
+export const CrmJob = tenantModel('CrmJob', crmJobSchema);

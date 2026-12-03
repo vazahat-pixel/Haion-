@@ -14,6 +14,7 @@ const DealerRoutes = lazy(() => import('@/routes/dealer/DealerRoutes'));
 const EmployeeRoutes = lazy(() => import('@/routes/employee/EmployeeRoutes'));
 const ServiceRoutes = lazy(() => import('@/routes/service/ServiceRoutes'));
 const DistributorRoutes = lazy(() => import('@/distributor/DistributorRoutes'));
+const SuperRoutes = lazy(() => import('@/super/SuperRoutes'));
 const CustomerRoutes = lazy(() => import('@/routes/customer/CustomerRoutes'));
 
 const LoginPage = lazy(() => import('@/pages/auth/LoginPage'));
@@ -105,6 +106,7 @@ export function Router() {
         <Route path="/employee/*" element={<EmployeeRoutes />} />
         <Route path="/service/*" element={<ServiceRoutes />} />
         <Route path="/distributor/*" element={<DistributorRoutes />} />
+        <Route path="/super/*" element={<SuperRoutes />} />
         <Route path="/dms" element={<Navigate to="/distributor/login" replace />} />
 
         <Route element={<PublicLayout />}>

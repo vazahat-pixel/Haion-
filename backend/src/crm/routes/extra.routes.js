@@ -6,6 +6,7 @@
  */
 import { Router } from 'express';
 import mongoose from 'mongoose';
+import { tenantModel } from '../../platform/tenant.js';
 import { asyncHandler } from '../../utils/asyncHandler.js';
 import { sendSuccess, sendCreated } from '../../utils/apiResponse.js';
 import { DmsMaster, DmsHsn, DmsLocation, DmsVendor, LOCATION_TYPES } from '../../dms/models/master.models.js';
@@ -15,6 +16,7 @@ import {
   CrmStock, CrmEngineerStock, CrmStockLedger, CrmPo, CrmDispatch, CrmGrn, CrmLedger, CrmExpense, CrmClaim,
 } from '../models/crm.inventory.js';
 import { CrmError, requireCrmRole } from '../middleware/context.js';
+import { loginIdTaken } from '../../platform/loginGuard.js';
 
 const router = Router();
 const { Schema } = mongoose;
@@ -25,7 +27,7 @@ const attendanceSchema = new Schema({
   location: { type: Schema.Types.ObjectId, ref: 'DmsLocation', index: true },
   inAt: Date, inAddress: String, outAt: Date, outAddress: String,
 }, { timestamps: true, collection: 'crm_attendance' });
-export const CrmAttendance = mongoose.models.CrmAttendance || mongoose.model('CrmAttendance', attendanceSchema);
+export const CrmAttendance = tenantModel('CrmAttendance', attendanceSchema);
 
 const OPEN_EXCL = ['Handover', 'Cancel', 'RWR', 'BER', 'Repair Done', 'Installation Done', 'Demo Done', 'Replacement'];
 const DONE = ['Repair Done', 'Handover', 'Installation Done', 'Demo Done', 'Replacement'];
@@ -128,7 +130,7 @@ router.post('/shared/:type', requireCrmRole('Admin'), asyncHandler(async (req, r
   if (req.params.type === 'location' && req.body.loginId) {
     b.code = String(req.body.loginId).toUpperCase().trim();
     if (await DmsLocation.findOne({ code: b.code })) throw new CrmError('User id already exists', 409, { loginId: ['Already used'] });
-    if (await CrmUserProfile.findOne({ loginId: b.code })) throw new CrmError('User id already exists', 409, { loginId: ['Already used'] });
+    if (await CrmUserProfile.findOne({ loginId: b.code }) || await loginIdTaken(b.code)) throw new CrmError('User id already exists', 409, { loginId: ['Already used'] });
   }
   delete b.loginId;
   const doc = await s.model.create(b);

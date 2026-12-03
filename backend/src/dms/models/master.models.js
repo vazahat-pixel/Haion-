@@ -4,6 +4,8 @@
  * existing Haion models (Dealer, Product, Party, …) are not reused directly.
  */
 import mongoose from 'mongoose';
+import { tenantModel } from '../../platform/tenant.js';
+import { loginIdGuard } from '../../platform/loginGuard.js';
 
 const { Schema } = mongoose;
 const STATUS = ['Active', 'Deactive'];
@@ -28,7 +30,7 @@ const masterSchema = new Schema(
   { timestamps: true, collection: 'dms_masters' },
 );
 masterSchema.index({ type: 1, name: 1, parent: 1 }, { unique: true });
-export const DmsMaster = mongoose.models.DmsMaster || mongoose.model('DmsMaster', masterSchema);
+export const DmsMaster = tenantModel('DmsMaster', masterSchema);
 
 /* HSN tax master */
 const hsnSchema = new Schema(
@@ -43,7 +45,7 @@ const hsnSchema = new Schema(
   },
   { timestamps: true, collection: 'dms_hsn' },
 );
-export const DmsHsn = mongoose.models.DmsHsn || mongoose.model('DmsHsn', hsnSchema);
+export const DmsHsn = tenantModel('DmsHsn', hsnSchema);
 
 /* Product master */
 const productSchema = new Schema(
@@ -67,7 +69,7 @@ const productSchema = new Schema(
   },
   { timestamps: true, collection: 'dms_products' },
 );
-export const DmsProduct = mongoose.models.DmsProduct || mongoose.model('DmsProduct', productSchema);
+export const DmsProduct = tenantModel('DmsProduct', productSchema);
 
 /* Location master — HO / Branch / Super Stockist / Distributor / Dealer / Retailer */
 export const LOCATION_TYPES = {
@@ -122,7 +124,7 @@ const locationSchema = new Schema(
   },
   { timestamps: true, collection: 'dms_locations' },
 );
-export const DmsLocation = mongoose.models.DmsLocation || mongoose.model('DmsLocation', locationSchema);
+export const DmsLocation = tenantModel('DmsLocation', locationSchema);
 
 /* Vendor master (domestic + foreign) */
 const vendorSchema = new Schema(
@@ -150,7 +152,7 @@ const vendorSchema = new Schema(
   },
   { timestamps: true, collection: 'dms_vendors' },
 );
-export const DmsVendor = mongoose.models.DmsVendor || mongoose.model('DmsVendor', vendorSchema);
+export const DmsVendor = tenantModel('DmsVendor', vendorSchema);
 
 /* Retail customer master */
 const customerSchema = new Schema(
@@ -172,7 +174,7 @@ const customerSchema = new Schema(
   },
   { timestamps: true, collection: 'dms_customers' },
 );
-export const DmsCustomer = mongoose.models.DmsCustomer || mongoose.model('DmsCustomer', customerSchema);
+export const DmsCustomer = tenantModel('DmsCustomer', customerSchema);
 
 /* Price master: state × location type × product */
 const priceSchema = new Schema(
@@ -187,7 +189,7 @@ const priceSchema = new Schema(
   { timestamps: true, collection: 'dms_prices' },
 );
 priceSchema.index({ state: 1, locationType: 1, product: 1 }, { unique: true });
-export const DmsPrice = mongoose.models.DmsPrice || mongoose.model('DmsPrice', priceSchema);
+export const DmsPrice = tenantModel('DmsPrice', priceSchema);
 
 /* Scheme master */
 const schemeSchema = new Schema(
@@ -207,7 +209,7 @@ const schemeSchema = new Schema(
   },
   { timestamps: true, collection: 'dms_schemes' },
 );
-export const DmsScheme = mongoose.models.DmsScheme || mongoose.model('DmsScheme', schemeSchema);
+export const DmsScheme = tenantModel('DmsScheme', schemeSchema);
 
 /* DMS user profile — links a Haion login (User) to a DMS user type + location + page rights */
 export const DMS_USER_TYPES = [
@@ -242,4 +244,5 @@ const profileSchema = new Schema(
   },
   { timestamps: true, collection: 'dms_profiles' },
 );
-export const DmsProfile = mongoose.models.DmsProfile || mongoose.model('DmsProfile', profileSchema);
+loginIdGuard(profileSchema, (msg) => Object.assign(new Error(msg), { name: 'DmsError', statusCode: 409, errors: { loginId: [msg] } }));
+export const DmsProfile = tenantModel('DmsProfile', profileSchema);
