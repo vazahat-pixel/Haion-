@@ -13,10 +13,11 @@ import { runWithCompany, initCompanyDatabase } from './tenant.js';
 import {
   PlatformCompany, PlatformLogin, PlatformSuperAdmin, DEFAULT_COMPANY_CODE, companyDbName, ensureDefaultCompany, getCompany, clearCompanyCache,
 } from './models.js';
-import { DmsProfile, DmsLocation } from '../dms/models/master.models.js';
-import { DmsInvoice, DmsPurchaseOrder } from '../dms/models/txn.models.js';
-import { CrmUserProfile } from '../crm/models/crm.masters.js';
-import { CrmJob } from '../crm/models/crm.job.js';
+import { DmsProfile, DmsLocation, DmsProduct, DmsMaster, DmsCustomer, DMS_USER_TYPES } from '../dms/models/master.models.js';
+import { DmsInvoice, DmsPurchaseOrder, DmsPayment } from '../dms/models/txn.models.js';
+import { CrmUserProfile, CrmModel, CrmPart, CRM_USER_TYPES } from '../crm/models/crm.masters.js';
+import { CrmPo, CrmDispatch, CrmClaim } from '../crm/models/crm.inventory.js';
+import { CrmJob, CrmCustomer } from '../crm/models/crm.job.js';
 
 const SECRET = `${env.jwtAccessSecret}::platform`;
 const STRONG = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}$/;
@@ -103,6 +104,47 @@ router.get('/companies', asyncHandler(async (_req, res) => {
   const list = await PlatformCompany.find().sort({ isDefault: -1, createdAt: 1 }).lean();
   const rows = await Promise.all(list.map(async (c) => ({ ...c, stats: await statsOf(c).catch(() => null) })));
   sendSuccess(res, { data: rows });
+}));
+
+const DMS_LOCATION_TYPES = ['Head Office', 'Branch', 'Super Stockist', 'Distributor', 'Dealer', 'Retailer'];
+const SERVICE_LOCATION_TYPES = ['ASP', 'Call Center', 'WH'];
+
+/* Read-only view of one company: every role of both panels, its users, locations and data counts. */
+router.get('/companies/:code', asyncHandler(async (req, res) => {
+  await ensureDefaultCompany();
+  const company = await PlatformCompany.findOne({ code: String(req.params.code).toUpperCase() }).lean();
+  if (!company) return sendError(res, { message: 'Company not found', statusCode: 404 });
+  const data = await runWithCompany(company, async () => {
+    const [dmsProfiles, crmProfiles, locations] = await Promise.all([
+      DmsProfile.find().select('loginId displayName userType location status').populate('location', 'name code').sort({ loginId: 1 }).lean(),
+      CrmUserProfile.find().select('loginId displayName crmRole userType location status').populate('location', 'name code').sort({ loginId: 1 }).lean(),
+      DmsLocation.find().select('code name locationType city state status').sort({ name: 1 }).lean(),
+    ]);
+    const [products, brands, customers, pos, invoices, payments, models, parts, svcCustomers, jobs, svcPos, dispatches, claims, jobsByStatus] = await Promise.all([
+      DmsProduct.countDocuments(), DmsMaster.countDocuments({ type: 'brand' }), DmsCustomer.countDocuments(), DmsPurchaseOrder.countDocuments(), DmsInvoice.countDocuments(), DmsPayment.countDocuments(),
+      CrmModel.countDocuments(), CrmPart.countDocuments(), CrmCustomer.countDocuments(), CrmJob.countDocuments(), CrmPo.countDocuments(), CrmDispatch.countDocuments(), CrmClaim.countDocuments(),
+      CrmJob.aggregate([{ $group: { _id: '$status', n: { $sum: 1 } } }]),
+    ]);
+    const userRow = (u) => ({ loginId: u.loginId, name: u.displayName, role: u.crmRole || u.userType, userType: u.userType, location: u.location?.name || '', status: u.status });
+    const byType = (types) => types.map((type) => ({ type, count: locations.filter((l) => l.locationType === type).length }));
+    return {
+      dms: {
+        roles: DMS_USER_TYPES.map((role) => ({ role, count: dmsProfiles.filter((u) => u.userType === role).length })),
+        locationTypes: byType(DMS_LOCATION_TYPES),
+        users: dmsProfiles.map(userRow),
+        counts: { Brands: brands, Products: products, Customers: customers, 'Purchase orders': pos, Invoices: invoices, Payments: payments },
+      },
+      service: {
+        roles: CRM_USER_TYPES.map((role) => ({ role, count: crmProfiles.filter((u) => u.userType === role).length })),
+        locationTypes: byType(SERVICE_LOCATION_TYPES),
+        users: crmProfiles.map(userRow),
+        counts: { Models: models, 'Spare parts': parts, Customers: svcCustomers, Jobs: jobs, 'Spare POs': svcPos, 'Invoices / challans': dispatches, Claims: claims },
+        jobsByStatus: jobsByStatus.map((j) => ({ status: j._id, count: j.n })),
+      },
+      locations: locations.map((l) => ({ code: l.code, name: l.name, type: l.locationType, city: l.city, state: l.state, status: l.status })),
+    };
+  });
+  return sendSuccess(res, { data: { company, ...data } });
 }));
 
 router.post('/companies', asyncHandler(async (req, res) => {

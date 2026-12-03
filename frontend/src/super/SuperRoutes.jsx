@@ -1,28 +1,12 @@
 /* Super Admin panel (/super): companies, each with its own Distributor and Service panels. */
 import { useEffect, useState, useCallback } from 'react';
-import { Routes, Route, Navigate, useNavigate, NavLink } from 'react-router-dom';
+import { Routes, Route, Navigate, useNavigate, NavLink, Link } from 'react-router-dom';
 import { Building2, Power, ShieldCheck, Truck, Wrench, Users, MapPin, FileText, KeyRound, Ban, CheckCircle2 } from 'lucide-react';
-import { env } from '@/config/env';
 import { PageTitle, Toolbar, Btn, DataTable, Field, Input, Alert, Modal } from '@/distributor/components/ui';
 import '@/distributor/dms.css';
 import '@/distributor/dms-modern.css';
-
-const KEY = 'super:auth';
-const base = () => `${env.apiBaseUrl.replace(/\/$/, '')}/platform`;
-const getAuth = () => { try { return JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { return null; } };
-const setAuth = (v) => { try { if (v) localStorage.setItem(KEY, JSON.stringify(v)); else localStorage.removeItem(KEY); } catch { /* private mode */ } };
-
-async function call(path, { method = 'GET', body } = {}) {
-  const auth = getAuth();
-  const r = await fetch(`${base()}${path}`, {
-    method, headers: { 'Content-Type': 'application/json', ...(auth?.token ? { Authorization: `Bearer ${auth.token}` } : {}) },
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  const j = await r.json().catch(() => ({}));
-  if (r.status === 401 && path !== '/auth/login') { setAuth(null); window.location.assign('/super/login'); }
-  if (!r.ok) { const e = new Error(j.message || 'Request failed'); e.errors = j.errors || {}; throw e; }
-  return j;
-}
+import { call, getAuth, setAuth } from './api';
+import CompanyDetail from './CompanyDetail';
 
 function SuperLogin() {
   const nav = useNavigate();
@@ -152,7 +136,7 @@ function Companies() {
       <Alert>{err}</Alert><Alert ok>{ok}</Alert>
       <DataTable rows={list} loading={!rows} rowKey="code" columns={[
         { key: '#', label: 'S.No', sortable: false },
-        { key: 'name', label: 'Company', render: (c) => <span><b>{c.name}</b>{c.isDefault && <span className="dms-muted"> (current)</span>}</span>, text: (c) => c.name },
+        { key: 'name', label: 'Company', render: (c) => <span><Link to={`/super/company/${c.code}`}><b>{c.name}</b></Link>{c.isDefault && <span className="dms-muted"> (current)</span>}</span>, text: (c) => c.name },
         { key: 'code', label: 'Code' },
         { key: 'adminLoginId', label: 'Admin Login ID', render: (c) => c.adminLoginId || (c.isDefault ? 'Existing users' : '') },
         { key: 'status', label: 'Status', render: (c) => <span className={c.status === 'Active' ? 'st-Approve' : 'st-Reject'}>{c.status}</span> },
@@ -164,6 +148,7 @@ function Companies() {
         { key: 'createdAt', label: 'Created', render: (c) => new Date(c.createdAt).toLocaleDateString('en-IN') },
         { key: 'a', label: 'Action', sortable: false, render: (c) => (
           <span style={{ display: 'flex', gap: 6 }}>
+            <Link className="dms-btn sm" to={`/super/company/${c.code}`}>View details</Link>
             {!c.isDefault && (c.status === 'Active'
               ? <button type="button" className="dms-icon-btn danger" title="Suspend" aria-label="Suspend" onClick={() => window.confirm(`Suspend ${c.name}? All its users will be signed out of the Distributor and Service panels.`) && update(c, { status: 'Suspended' }, 'suspended')}><Ban size={16} /></button>
               : <button type="button" className="dms-icon-btn" title="Activate" aria-label="Activate" onClick={() => update(c, { status: 'Active' }, 'activated')}><CheckCircle2 size={16} /></button>)}
@@ -189,13 +174,13 @@ function SuperLayout() {
           <div className="dms-logo"><b>HAION<span>SUPER</span></b></div>
           <div className="dms-user"><div>Welcome {auth.name} ({auth.loginId})</div><div className="dms-date">{new Date().toDateString()} <button type="button" onClick={logout} title="Logout" aria-label="Logout"><Power size={13} /></button></div></div>
           <ul className="dms-menu">
-            <li><NavLink to="/super" end className={({ isActive }) => `dms-mi ${isActive ? 'active' : ''}`}><Building2 className="dms-ico" />Companies</NavLink></li>
+            <li><NavLink to="/super" className={({ isActive }) => `dms-mi ${isActive ? 'active' : ''}`}><Building2 className="dms-ico" />Companies</NavLink></li>
             <li><a className="dms-mi" href="/distributor/login" target="_blank" rel="noreferrer"><Truck className="dms-ico" />Distributor sign-in</a></li>
             <li><a className="dms-mi" href="/distributor/service/login" target="_blank" rel="noreferrer"><ShieldCheck className="dms-ico" />Service sign-in</a></li>
             <li><button type="button" className="dms-mi" onClick={logout}><Power className="dms-ico" />Logout</button></li>
           </ul>
         </aside>
-        <main className="dms-main"><div className="dms-page"><Companies /></div></main>
+        <main className="dms-main"><div className="dms-page"><Routes><Route index element={<Companies />} /><Route path="company/:code" element={<CompanyDetail />} /><Route path="*" element={<Navigate to="/super" replace />} /></Routes></div></main>
       </div>
       <footer className="dms-footer">Copyright © {new Date().getFullYear()}. All Rights Reserved.</footer>
     </div>
