@@ -124,3 +124,18 @@ test('suspend / modules / admin password reset', async () => {
   assert.equal(beta.stats.dmsUsers, 1);
   assert.equal(list.find((c) => c.code === 'HAION').stats.locations, 1);
 });
+
+test('company detail lists every role, users and locations of that company only', async () => {
+  const s = api('/api/platform', saToken);
+  const h = ok(await s.get('/companies/HAION'));
+  assert.equal(h.dms.roles.length, 11);
+  assert.equal(h.service.roles.length, 8);
+  assert.ok(h.locations.some((l) => l.name === 'Haion HQ'));
+  assert.ok(h.service.users.some((u) => u.loginId === 'PY0003'));
+  const b = ok(await s.get('/companies/BETA'));
+  assert.equal(b.locations.length, 0);
+  assert.ok(!b.service.users.some((u) => u.loginId === 'PY0003'));
+  assert.equal(b.dms.roles.find((r) => r.role === 'Admin').count, 1);
+  assert.ok(!JSON.stringify(b).includes('password'));
+  assert.equal((await s.get('/companies/NOPE')).status, 404);
+});
