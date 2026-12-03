@@ -52,6 +52,17 @@ test('super admin creates a company; data stays separate; suspend blocks it', as
   await expect(row).toContainText('0 (0)');
   await page.screenshot({ path: 'test-results/super-companies.png' });
 
+  // company detail: every role of both panels
+  await haion.getByRole('link', { name: 'View details' }).click();
+  await expect(page.getByText('Distributor roles')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole('cell', { name: 'Sales Executive' })).toBeVisible();
+  await page.screenshot({ path: 'test-results/super-detail-dms.png', fullPage: true });
+  await page.getByRole('button', { name: 'Service', exact: true }).click();
+  await expect(page.getByText('Service roles')).toBeVisible();
+  await expect(page.getByRole('cell', { name: 'PY0003', exact: true })).toBeVisible();
+  await page.screenshot({ path: 'test-results/super-detail-service.png' });
+  await page.getByRole('link', { name: 'All companies' }).click();
+
   // the new company's admin: Service and Distributor open, empty, branded
   await serviceLogin(page, admin.id, admin.pw);
   await expect(page.locator('.dms-side')).toContainText('Beta Corp', { timeout: 30_000 });
