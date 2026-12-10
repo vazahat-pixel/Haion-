@@ -139,3 +139,37 @@ test('company detail lists every role, users and locations of that company only'
   assert.ok(!JSON.stringify(b).includes('password'));
   assert.equal((await s.get('/companies/NOPE')).status, 404);
 });
+
+test('super admin adds locations and users with roles inside a company', async () => {
+  const s = api('/api/platform', saToken);
+  // Distributor
+  assert.equal((await s.post('/companies/BETA/dms/locations', { name: 'X' })).status, 422);
+  const ho = ok(await s.post('/companies/BETA/dms/locations', { name: 'Beta HO', locationType: 'Head Office', state: 'Uttar Pradesh', stateCode: 'UP', city: 'Noida', billingAddress: 'Sec 62' }), 201);
+  assert.match(ho.code, /^INHOUP/);
+  const dl = ok(await s.post('/companies/BETA/dms/locations', { name: 'Beta Dealer', locationType: 'Dealer', state: 'Uttar Pradesh', stateCode: 'UP', city: 'Agra', billingAddress: 'Agra', parent: ho._id }), 201);
+  assert.notEqual(dl.code, ho.code);
+  assert.equal((await s.post('/companies/BETA/dms/users', { displayName: 'Loc User', userType: 'Location User', email: 'lu@beta.test', phone: '9876543210', password: 'Passw0rd!' })).status, 422, 'Location User needs a location');
+  const u = ok(await s.post('/companies/BETA/dms/users', { displayName: 'Beta Dealer User', userType: 'Location User', location: dl._id, email: 'lu@beta.test', phone: '9876543210', password: 'Passw0rd!' }), 201);
+  const se = ok(await s.post('/companies/BETA/dms/users', { displayName: 'Beta Sales', userType: 'Sales Executive', loginId: 'BETASE1', email: 'se@beta.test', phone: '9876543211', password: 'Passw0rd!' }), 201);
+  assert.equal(se.loginId, 'BETASE1');
+  assert.equal((await s.post('/companies/BETA/dms/users', { displayName: 'Dup', userType: 'Sales Executive', loginId: 'BETASE1', email: 'd@beta.test', phone: '9876543212', password: 'Passw0rd!' })).status, 409);
+  assert.equal((await s.post('/companies/BETA/dms/users', { displayName: 'Clash', userType: 'Sales Executive', loginId: 'PY0003', email: 'c@beta.test', phone: '9876543213', password: 'Passw0rd!' })).status, 409, 'Haion Login ID refused');
+  const login = await loginAs(u.loginId, 'Passw0rd!');
+  assert.equal(login.status, 200, 'the new Distributor user signs in');
+  const me = ok(await api('/api/dms', login.body.data.accessToken).get('/me'));
+  assert.equal(me.company.code, 'BETA');
+  // Service
+  const asp = ok(await s.post('/companies/BETA/service/locations', { name: 'Beta ASP', locationType: 'ASP', state: 'Delhi', stateCode: 'DL', city: 'Delhi', address: 'Okhla', loginId: 'BETAASP1', password: 'Passw0rd!' }), 201);
+  assert.equal(asp.code, 'BETAASP1');
+  assert.equal((await s.post('/companies/BETA/service/users', { loginId: 'BETAENG1', displayName: 'Eng', password: 'Passw0rd!', userType: 'Engineer' })).status, 422, 'field staff needs an ASP');
+  ok(await s.post('/companies/BETA/service/users', { loginId: 'BETAENG1', displayName: 'Beta Engineer', password: 'Passw0rd!', userType: 'Engineer', location: asp._id }), 201);
+  ok(await s.post('/companies/BETA/service/users', { loginId: 'BETACC1', displayName: 'Beta Call', password: 'Passw0rd!', userType: 'Call Center' }), 201);
+  assert.equal((await loginAs('BETAASP1', 'Passw0rd!')).status, 200, 'ASP signs in');
+  const detail = ok(await s.get('/companies/BETA'));
+  assert.equal(detail.service.roles.find((r) => r.role === 'Engineer').count, 1);
+  assert.ok(detail.locations.every((l) => l.id));
+  // not leaking into Haion
+  const h = ok(await s.get('/companies/HAION'));
+  assert.ok(!h.locations.some((l) => l.name.startsWith('Beta')));
+  assert.ok(!h.dms.users.some((x) => x.loginId === 'BETASE1'));
+});

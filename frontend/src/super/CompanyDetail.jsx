@@ -1,8 +1,9 @@
 /* One company: both panels with every role, users, locations, data counts and features (read only). */
 import { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { Building2, Truck, Wrench, ArrowLeft } from 'lucide-react';
-import { PageTitle, DataTable, Panel, KV, Alert } from '@/distributor/components/ui';
+import { Building2, Truck, Wrench, ArrowLeft, Plus } from 'lucide-react';
+import { PageTitle, DataTable, Panel, KV, Alert, Btn } from '@/distributor/components/ui';
+import AddModal from './AddForms';
 import { MENU } from '@/distributor/menu';
 import { CRM_MENUS } from '@/distributor/service/menu';
 import { call } from './api';
@@ -61,11 +62,21 @@ function Features({ groups }) {
   );
 }
 
-function Service({ d }) {
+function AddBar({ onAdd, panel }) {
+  return (
+    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
+      <button type="button" className="dms-btn" onClick={() => onAdd(`${panel}-location`)}><Plus size={15} /> Add Location</button>
+      <button type="button" className="dms-btn" onClick={() => onAdd(`${panel}-user`)}><Plus size={15} /> Add User</button>
+    </div>
+  );
+}
+
+function Service({ d, onAdd }) {
   const roles = ['Admin', 'Call Center', 'ASP', 'WH'];
   const [role, setRole] = useState('Admin');
   return (
     <>
+      <AddBar panel="service" onAdd={onAdd} />
       <Panel title="Service data"><Chips items={Object.entries(d.counts)} />{d.jobsByStatus.length > 0 && <p style={{ marginTop: 10 }}><b>Jobs by status:</b> {d.jobsByStatus.map((j) => `${j.status} ${j.count}`).join(' · ')}</p>}</Panel>
       <Panel title="Service roles"><RoleTable roles={d.roles} info={SERVICE_ROLE_INFO} /></Panel>
       <Panel title="Service locations"><Chips items={d.locationTypes.map((t) => [t.type, t.count])} /></Panel>
@@ -80,9 +91,10 @@ function Service({ d }) {
   );
 }
 
-function Distributor({ d }) {
+function Distributor({ d, onAdd }) {
   return (
     <>
+      <AddBar panel="dms" onAdd={onAdd} />
       <Panel title="Distributor data"><Chips items={Object.entries(d.counts)} /></Panel>
       <Panel title="Location hierarchy (Head Office → Retailer)"><Chips items={d.locationTypes.map((t) => [t.type, t.count])} /></Panel>
       <Panel title="Distributor roles"><RoleTable roles={d.roles} info={DMS_ROLE_INFO} /></Panel>
@@ -97,7 +109,10 @@ export default function CompanyDetail() {
   const [data, setData] = useState(null);
   const [err, setErr] = useState('');
   const [tab, setTab] = useState('dms');
-  useEffect(() => { setData(null); call(`/companies/${code}`).then((r) => setData(r.data)).catch((e) => setErr(e.message)); }, [code]);
+  const [modal, setModal] = useState(null);
+  const [ok, setOk] = useState('');
+  const load = () => call(`/companies/${code}`).then((r) => setData(r.data)).catch((e) => setErr(e.message));
+  useEffect(() => { setData(null); load(); }, [code]); // eslint-disable-line react-hooks/exhaustive-deps
   if (err) return <Alert>{err}</Alert>;
   if (!data) return <div className="dms-loading">Loading…</div>;
   const c = data.company;
@@ -113,8 +128,10 @@ export default function CompanyDetail() {
       <div style={{ display: 'flex', gap: 8, margin: '14px 0', flexWrap: 'wrap' }}>
         {tabs.map(([k, label, Icon]) => <button type="button" key={k} className={`dms-btn ${tab === k ? '' : 'default'}`} onClick={() => setTab(k)}><Icon size={15} /> {label}</button>)}
       </div>
-      {tab === 'dms' && <Distributor d={data.dms} />}
-      {tab === 'service' && <Service d={data.service} />}
+      <Alert ok>{ok}</Alert>
+      {tab === 'dms' && <Distributor d={data.dms} onAdd={setModal} />}
+      {tab === 'service' && <Service d={data.service} onAdd={setModal} />}
+      {modal && <AddModal kind={modal} company={c} data={data} dmsRoles={data.dms.roles.map((r) => r.role)} onClose={() => setModal(null)} onDone={(m) => { setModal(null); setOk(m); load(); }} />}
       {tab === 'locations' && (
         <Panel title="All locations">
           <DataTable rowKey="code" rows={data.locations} columns={[{ key: '#', label: 'S.No', sortable: false }, { key: 'code', label: 'Code' }, { key: 'name', label: 'Name' }, { key: 'type', label: 'Type' }, { key: 'city', label: 'City' }, { key: 'state', label: 'State' }, { key: 'status', label: 'Status' }]} />

@@ -18,6 +18,8 @@ import { DmsInvoice, DmsPurchaseOrder, DmsPayment } from '../dms/models/txn.mode
 import { CrmUserProfile, CrmModel, CrmPart, CRM_USER_TYPES } from '../crm/models/crm.masters.js';
 import { CrmPo, CrmDispatch, CrmClaim } from '../crm/models/crm.inventory.js';
 import { CrmJob, CrmCustomer } from '../crm/models/crm.job.js';
+import { nextLocationCode, nextSeq } from '../dms/services/core.service.js';
+import { loginIdTaken } from './loginGuard.js';
 
 const SECRET = `${env.jwtAccessSecret}::platform`;
 const STRONG = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}$/;
@@ -141,7 +143,7 @@ router.get('/companies/:code', asyncHandler(async (req, res) => {
         counts: { Models: models, 'Spare parts': parts, Customers: svcCustomers, Jobs: jobs, 'Spare POs': svcPos, 'Invoices / challans': dispatches, Claims: claims },
         jobsByStatus: jobsByStatus.map((j) => ({ status: j._id, count: j.n })),
       },
-      locations: locations.map((l) => ({ code: l.code, name: l.name, type: l.locationType, city: l.city, state: l.state, status: l.status })),
+      locations: locations.map((l) => ({ id: String(l._id), code: l.code, name: l.name, type: l.locationType, city: l.city, state: l.state, status: l.status })),
     };
   });
   return sendSuccess(res, { data: { company, ...data } });
@@ -221,6 +223,149 @@ router.post('/companies/:code/admin-password', asyncHandler(async (req, res) => 
   await User.updateOne({ _id: login.user }, { $set: { password: await User.hashPassword(String(req.body.password)), refreshTokens: [] } });
   logAudit({ action: 'PLATFORM_ADMIN_PASSWORD_RESET', user: req.superAdmin.loginId, module: 'PLATFORM', metadata: { code: c.code }, ip: req.ip });
   return sendSuccess(res, { message: `Password reset for ${c.adminLoginId}` });
+}));
+
+/* ───────── Super Admin creates locations and users inside a company ───────── */
+const need = (b, keys) => Object.fromEntries(keys.filter((k) => !String(b[k] ?? '').trim()).map((k) => [k, ['Required']]));
+const fail = (res, message, statusCode, errors) => sendError(res, { message, statusCode, ...(errors ? { errors } : {}) });
+
+/** Loads the company, checks the panel is switched on, then runs `fn` inside that company's database. */
+async function inCompany(req, res, module, fn) {
+  const company = await PlatformCompany.findOne({ code: String(req.params.code).toUpperCase() }).lean();
+  if (!company) return fail(res, 'Company not found', 404);
+  if (!company.modules?.[module]) return fail(res, `The ${MODULE_NAME[module]} panel is not enabled for ${company.name}`, 422);
+  return runWithCompany(company, () => fn(company));
+}
+const audit = (req, action, metadata) => logAudit({ action, user: req.superAdmin.loginId, module: 'PLATFORM', metadata, ip: req.ip });
+const stateCodeOf = (b) => String(b.stateCode || b.state || '').replace(/[^A-Za-z]/g, '').slice(0, 2).toUpperCase();
+
+/** Distributor location (Head Office … Retailer). */
+router.post('/companies/:code/dms/locations', asyncHandler(async (req, res) => {
+  await inCompany(req, res, 'dms', async (company) => {
+    const b = req.body || {};
+    const errors = need(b, ['name', 'locationType', 'state', 'city', 'billingAddress']);
+    if (b.locationType && !DMS_LOCATION_TYPES.includes(b.locationType)) errors.locationType = [`One of ${DMS_LOCATION_TYPES.join(', ')}`];
+    if (!errors.state && stateCodeOf(b).length < 2) errors.stateCode = ['2 letters, e.g. UP'];
+    if (Object.keys(errors).length) return fail(res, 'Please fill all required fields', 422, errors);
+    const stateCode = stateCodeOf(b);
+    let parent = null;
+    if (b.parent) {
+      parent = await DmsLocation.findById(b.parent).select('_id').lean().catch(() => null);
+      if (!parent) return fail(res, 'Parent location not found in this company', 422, { parent: ['Not found'] });
+    }
+    const doc = await DmsLocation.create({
+      name: String(b.name).trim(), locationType: b.locationType, state: String(b.state).trim(), stateCode, city: String(b.city).trim(),
+      billingAddress: String(b.billingAddress).trim(), phone: b.phone, email: b.email, contactPerson: b.contactPerson, gstNo: b.gstNo,
+      pincode: b.pincode, parent: parent?._id || null, status: 'Active',
+      docPrefix: b.docPrefix ? String(b.docPrefix).toUpperCase() : undefined,
+      code: await nextLocationCode(b.locationType, stateCode),
+      history: [{ at: new Date(), by: req.superAdmin.loginId, change: 'Created by Super Admin' }],
+    });
+    audit(req, 'PLATFORM_DMS_LOCATION_CREATE', { company: company.code, code: doc.code, name: doc.name });
+    return sendCreated(res, { data: { _id: doc._id, code: doc.code, name: doc.name, locationType: doc.locationType }, message: `Location created. Code: ${doc.code}` });
+  });
+}));
+
+/** Distributor user with a role. */
+router.post('/companies/:code/dms/users', asyncHandler(async (req, res) => {
+  await inCompany(req, res, 'dms', async (company) => {
+    const b = req.body || {};
+    const errors = need(b, ['displayName', 'userType', 'email', 'phone', 'password']);
+    if (b.userType && !DMS_USER_TYPES.includes(b.userType)) errors.userType = ['Invalid role'];
+    if (b.phone && !/^\d{10}$/.test(String(b.phone).trim())) errors.phone = ['10 digits'];
+    if (b.password && String(b.password).length < 8) errors.password = ['Min 8 characters'];
+    if (b.loginId && !/^[A-Za-z0-9]{3,30}$/.test(String(b.loginId).trim())) errors.loginId = ['3–30 letters/digits'];
+    if (b.userType === 'Location User' && !b.location) errors.location = ['Required for a Location User'];
+    if (Object.keys(errors).length) return fail(res, 'Please correct the highlighted fields', 422, errors);
+    let loc = null;
+    if (b.location) {
+      loc = await DmsLocation.findById(b.location).select('code name').lean().catch(() => null);
+      if (!loc) return fail(res, 'Location not found in this company', 422, { location: ['Not found'] });
+    }
+    const loginId = b.loginId
+      ? String(b.loginId).toUpperCase().trim()
+      : `${loc ? (loc.code.startsWith('IN') ? 'INUSR' : 'DEUSR') + loc.code.slice(2, 6) : 'INUSR'}${await nextSeq('USR')}`;
+    if (await loginIdTaken(loginId)) return fail(res, `Login ID ${loginId} is already in use`, 409, { loginId: ['Already in use'] });
+    const [firstName, ...rest] = String(b.displayName).trim().split(/\s+/);
+    const user = await User.create({
+      email: String(b.email).toLowerCase().trim(), password: await User.hashPassword(String(b.password)), firstName, lastName: rest.join(' ') || '-',
+      phone: String(b.phone).trim(), role: 'DMS_USER', isActive: true,
+    });
+    try {
+      await DmsProfile.create({
+        user: user._id, loginId, displayName: String(b.displayName).trim(), userType: b.userType, location: loc?._id, status: 'Active',
+        history: [{ at: new Date(), by: req.superAdmin.loginId, change: 'Created by Super Admin' }],
+      });
+    } catch (e) { await User.deleteOne({ _id: user._id }); throw e; }
+    audit(req, 'PLATFORM_DMS_USER_CREATE', { company: company.code, loginId, userType: b.userType });
+    return sendCreated(res, { data: { loginId, userType: b.userType }, message: `User created. Login ID: ${loginId}. The company Admin can give page rights from Master Management → Users.` });
+  });
+}));
+
+/** Service location (ASP, Call Center, WH) with its own login. */
+router.post('/companies/:code/service/locations', asyncHandler(async (req, res) => {
+  await inCompany(req, res, 'service', async (company) => {
+    const b = req.body || {};
+    const errors = need(b, ['name', 'locationType', 'state', 'city', 'address', 'loginId', 'password']);
+    if (b.locationType && !SERVICE_LOCATION_TYPES.includes(b.locationType)) errors.locationType = [`One of ${SERVICE_LOCATION_TYPES.join(', ')}`];
+    if (b.loginId && !/^[A-Za-z0-9]{3,30}$/.test(String(b.loginId).trim())) errors.loginId = ['3–30 letters/digits'];
+    if (b.password && String(b.password).length < 8) errors.password = ['Min 8 characters'];
+    if (!errors.state && stateCodeOf(b).length < 2) errors.stateCode = ['2 letters, e.g. UP'];
+    if (Object.keys(errors).length) return fail(res, 'Please correct the highlighted fields', 422, errors);
+    const code = String(b.loginId).toUpperCase().trim();
+    if (await DmsLocation.findOne({ code }) || await CrmUserProfile.findOne({ loginId: code }) || await loginIdTaken(code)) {
+      return fail(res, `User id ${code} is already in use`, 409, { loginId: ['Already used'] });
+    }
+    const doc = await DmsLocation.create({
+      code, name: String(b.name).trim(), locationType: b.locationType, state: String(b.state).trim(), stateCode: stateCodeOf(b), city: String(b.city).trim(),
+      billingAddress: String(b.address).trim(), phone: b.phone, email: b.email, contactPerson: b.contactPerson, pincode: b.pincode, status: 'Active',
+      history: [{ at: new Date(), by: req.superAdmin.loginId, change: 'Created by Super Admin' }],
+    });
+    try {
+      const user = await User.create({
+        email: `${code.toLowerCase()}@crm.local`, phone: `9${String(Date.now()).slice(-5)}${Math.floor(1000 + Math.random() * 9000)}`,
+        password: await User.hashPassword(String(b.password)), firstName: doc.name, lastName: doc.locationType, role: 'SERVICE_CENTER', isActive: true,
+      });
+      await CrmUserProfile.create({ user: user._id, loginId: code, displayName: doc.name, crmRole: doc.locationType, userType: doc.locationType, location: doc._id, phone: doc.phone, email: doc.email });
+    } catch (e) { await DmsLocation.deleteOne({ _id: doc._id }); throw e; }
+    audit(req, 'PLATFORM_SERVICE_LOCATION_CREATE', { company: company.code, code, locationType: doc.locationType });
+    return sendCreated(res, { data: { _id: doc._id, code, name: doc.name, locationType: doc.locationType }, message: `${doc.locationType} created. Login ID: ${code}` });
+  });
+}));
+
+/** Service user with a role (Admin, Call Center, ASP, WH, or field staff under an ASP). */
+router.post('/companies/:code/service/users', asyncHandler(async (req, res) => {
+  await inCompany(req, res, 'service', async (company) => {
+    const b = req.body || {};
+    const FIELD = ['Engineer', 'Pickup Boy', 'Delivery boy', 'Cordinator'];
+    const errors = need(b, ['loginId', 'displayName', 'password', 'userType']);
+    if (b.userType && !CRM_USER_TYPES.includes(b.userType)) errors.userType = ['Invalid role'];
+    if (b.loginId && !/^[A-Za-z0-9_]{3,30}$/.test(String(b.loginId).trim())) errors.loginId = ['3–30 letters/digits'];
+    if (b.password && String(b.password).length < 8) errors.password = ['Min 8 characters'];
+    if (FIELD.includes(b.userType) && !b.location) errors.location = ['Choose the ASP this person works for'];
+    if (Object.keys(errors).length) return fail(res, 'Please correct the highlighted fields', 422, errors);
+    let loc = null;
+    if (b.location) {
+      loc = await DmsLocation.findById(b.location).select('code name locationType').lean().catch(() => null);
+      if (!loc) return fail(res, 'Location not found in this company', 422, { location: ['Not found'] });
+      if (FIELD.includes(b.userType) && loc.locationType !== 'ASP') return fail(res, 'Field staff must belong to an ASP location', 422, { location: ['Choose an ASP'] });
+    }
+    const loginId = String(b.loginId).toUpperCase().trim();
+    if (await CrmUserProfile.findOne({ loginId }) || await loginIdTaken(loginId)) return fail(res, 'Login ID already exists', 409, { loginId: ['Already in use'] });
+    const [firstName, ...rest] = String(b.displayName).trim().split(' ');
+    const user = await User.create({
+      email: `${loginId.toLowerCase()}@crm.local`, phone: `9${String(Date.now()).slice(-5)}${Math.floor(1000 + Math.random() * 9000)}`,
+      password: await User.hashPassword(String(b.password)), firstName: firstName || loginId, lastName: rest.join(' ') || 'User', role: 'SERVICE_CENTER', isActive: true,
+    });
+    try {
+      await CrmUserProfile.create({
+        user: user._id, loginId, displayName: String(b.displayName).trim(), userType: b.userType,
+        crmRole: FIELD.includes(b.userType) ? 'ASP' : b.userType, location: loc?._id || null, phone: b.phone || '', email: b.email || '',
+      });
+    } catch (e) { await User.deleteOne({ _id: user._id }); throw e; }
+    audit(req, 'PLATFORM_SERVICE_USER_CREATE', { company: company.code, loginId, userType: b.userType });
+    return sendCreated(res, { data: { loginId, userType: b.userType }, message: `User created. Login ID: ${loginId}` });
+  });
 }));
 
 export default router;
