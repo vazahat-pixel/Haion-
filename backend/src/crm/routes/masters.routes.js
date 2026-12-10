@@ -6,6 +6,7 @@ import { DmsMaster, DmsHsn, DmsLocation, DmsVendor } from '../../dms/models/mast
 import { CrmMaster, CRM_MASTER_TYPES, CrmModel, CrmPart, CrmUserProfile, nextCrmSeq } from '../models/crm.masters.js';
 import { CrmError, requireCrmRole } from '../middleware/context.js';
 import { loginIdTaken } from '../../platform/loginGuard.js';
+import { linkCities } from '../../dms/services/geo.service.js';
 
 const router = Router();
 
@@ -18,7 +19,7 @@ router.get('/lookups', asyncHandler(async (_req, res) => {
     DmsMaster.find({ type: 'brand', status: 'Active' }).sort('name').lean(),
     DmsMaster.find({ type: 'category', status: 'Active' }).sort('name').lean(),
     DmsMaster.find({ type: 'state', status: 'Active' }).sort('name').lean(),
-    DmsMaster.find({ type: 'city', status: 'Active' }).sort('name').lean(),
+    DmsMaster.find({ type: 'city', status: 'Active' }).sort('name').lean().then(linkCities),
     DmsMaster.find({ type: 'courier', status: 'Active' }).sort('name').lean(),
     DmsHsn.find({ status: 'Active' }).sort('hsnCode').lean(),
     DmsLocation.find({ status: 'Active' }).sort('name').lean(),

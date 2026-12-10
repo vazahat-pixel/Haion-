@@ -196,7 +196,23 @@ async function applyComputed(cfg, req, data, ownerLoginId, excludeId) {
     const emp = (await DmsEntity.find({ type: 'employee', 'data.loginId': { $exists: true, $ne: '' } }).select('data').lean()).find((e) => String(e.data.loginId).toLowerCase() === want);
     if (emp) { data.empDesignation = emp.data.designation_label || ''; data.empManager = emp.data.manager_label || ''; }
   }
-  if (cfg === ENTITY_TYPES.employee && data.location) data.locationType = (await DmsLocation.findById(data.location).select('locationType').lean())?.locationType || '';
+  if (cfg === ENTITY_TYPES.employee) {
+    if (data.location) {
+      const loc = await DmsLocation.findById(data.location).select('locationType city state').lean();
+      if (loc) {
+        data.locationType = loc.locationType || '';
+        if (!data.city && loc.city) data.city = loc.city;
+        if (!data.state && loc.state) data.state = loc.state;
+      }
+    }
+    if (data.profile && !data.loginId) {
+      const prof = await DmsProfile.findById(data.profile).select('loginId').lean();
+      if (prof) data.loginId = prof.loginId;
+    } else if (data.loginId && !data.profile) {
+      const prof = await DmsProfile.findOne({ loginId: String(data.loginId).toUpperCase() }).select('_id displayName loginId').lean();
+      if (prof) { data.profile = String(prof._id); data.profile_label = `${prof.displayName} (${prof.loginId})`; }
+    }
+  }
   if (cfg.computed === 'tada') data.amount = round2((data.travelAmount || 0) + (data.daAmount || 0));
   if (cfg.computed === 'leave') {
     data.duration = data.durationOfLeave === 'Half Day' && data.fromDate === data.toDate ? 0.5 : dayDiff(data.fromDate, data.toDate);
@@ -213,7 +229,15 @@ async function applyComputed(cfg, req, data, ownerLoginId, excludeId) {
 }
 
 async function ownerOf(cfg, req, data, body) {
-  if (cfg.ownerRaw) return lower(body[cfg.ownerField]) || me(req);
+  if (cfg.ownerRaw) {
+    if (body[cfg.ownerField]) return lower(body[cfg.ownerField]);
+    if (data.loginId) return lower(data.loginId);
+    if (data.profile && isId(data.profile)) {
+      const p = await DmsProfile.findById(data.profile).select('loginId').lean();
+      if (p) return lower(p.loginId);
+    }
+    return me(req);
+  }
   if (cfg.ownerField && data[cfg.ownerField]) {
     const p = await DmsProfile.findById(data[cfg.ownerField]).select('loginId').lean();
     if (p) return lower(p.loginId);

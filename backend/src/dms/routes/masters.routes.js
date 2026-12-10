@@ -10,7 +10,9 @@ import {
   DmsScheme, DmsProfile, DMS_USER_TYPES, DMS_USER_TYPE_CODES, DMS_REGIONS, LOCATION_TYPES,
 } from '../models/master.models.js';
 import { requirePage, DMS_PAGES, scopeFilter, assertCanSee } from '../middleware/context.js';
-import { DmsError, nextLocationCode, nextSeq } from '../services/core.service.js';
+import { DmsError, nextLocationCode, nextSeq, localDay } from '../services/core.service.js';
+import { DmsEntity } from '../models/entity.model.js';
+import { linkCities, findState } from '../services/geo.service.js';
 
 const router = Router();
 const esc = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -88,6 +90,9 @@ async function prepareMaster(type, body) {
     if (type === 'productimage' && !/^https?:\/\/\S+$/i.test(String(a.imageUrl || ''))) bad('imageUrl', 'Enter a http(s) image URL');
     if (type === 'specification' && !String(a.specs || '').trim()) bad('specs', 'Required');
   }
+  // keep the id link the Service panel reads, and the zone/circle name both panels use
+  if (type === 'city' && a.state) body = { ...body, parent: (await findState(a.state))?._id || null };
+  if (type === 'state' && a.zone) a.circle = a.zone;
   return { ...body, attrs: a };
 }
 
@@ -109,7 +114,7 @@ router.get('/masters/:mtype', (req, res, next) => requirePage(MASTER_PAGE[req.pa
     DmsMaster.find(q).populate('parent', 'name code').sort({ name: 1 }).skip(skip).limit(perPage).lean(),
     DmsMaster.countDocuments(q),
   ]);
-  sendPaginated(res, { data, total, page, perPage });
+  sendPaginated(res, { data: req.params.mtype === 'city' ? await linkCities(data) : data, total, page, perPage });
 }));
 router.post('/masters/:mtype', (req, res, next) => requirePage(MASTER_PAGE[req.params.mtype])(req, res, next), asyncHandler(async (req, res) => {
   const body = await prepareMaster(req.params.mtype, pick(req.body, ['name', 'code', 'parent', 'attrs', 'status']));
@@ -317,6 +322,23 @@ router.post('/users', requirePage('m_users'), asyncHandler(async (req, res) => {
     ...(scopes ? { scopes } : {}),
     history: [{ at: new Date(), by: req.dms.loginId, change: 'Created' }],
   });
+  if (userType === 'Employee') {
+    const existingEmp = await DmsEntity.exists({ type: 'employee', 'data.loginId': loginId });
+    if (!existingEmp) {
+      const docNo = `EMP${String(await nextSeq('ENT:employee')).padStart(4, '0')}`;
+      await DmsEntity.create({
+        type: 'employee', docNo, status, location: loc?._id || null, ownerLoginId: loginId.toLowerCase(),
+        createdBy: req.user._id, createdByName: req.dms.displayName,
+        data: {
+          name: displayName, phone, email: String(email).toLowerCase(), loginId,
+          profile: String(profile._id), profile_label: `${displayName} (${loginId})`,
+          joiningDate: localDay(),
+          ...(loc ? { location: String(loc._id), location_label: `${loc.name}, ${loc.city}`, locationType: loc.locationType, city: loc.city, state: loc.state } : {}),
+        },
+        actions: [{ by: req.dms.displayName, action: 'Created (from Admin/Users)' }],
+      });
+    }
+  }
   sendCreated(res, { data: profile, message: `User created. Login ID: ${loginId}` });
 }));
 router.put('/users/:id', requirePage('m_users'), asyncHandler(async (req, res) => {
@@ -370,7 +392,7 @@ router.get('/lookups', asyncHandler(async (req, res) => {
     DmsMaster.find({ type: 'category', status: 'Active' }).select('name').sort({ name: 1 }).lean(),
     DmsMaster.find({ type: 'subcategory', status: 'Active' }).select('name parent').sort({ name: 1 }).lean(),
     DmsMaster.find({ type: 'color', status: 'Active' }).select('name').sort({ name: 1 }).lean(),
-    DmsMaster.find({ type: 'city', status: 'Active' }).select('name attrs.state').sort({ name: 1 }).lean(),
+    DmsMaster.find({ type: 'city', status: 'Active' }).select('name parent attrs.state').sort({ name: 1 }).lean().then(linkCities),
     DmsProfile.find({ status: 'Active', userType: { $ne: 'Admin' } }).select('displayName loginId userType').lean(),
     DmsHsn.find({ status: 'Active' }).select('hsnCode cgst sgst igst').lean(),
     DmsScheme.find({ status: 'Active', toDate: { $gte: new Date() } }).select('name code products discountType discountValue').lean(),

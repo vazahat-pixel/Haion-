@@ -206,3 +206,22 @@ test('mobile: selfie upload, offline punch time window, assigned user updates ow
   ok(await api(ctx.emp.tok).post(`/entities/apptask/${task._id}/action`, { action: 'setStatus', status: 'Done' }));
   assert.equal(ok(await a.get(`/entities/apptask/${task._id}`)).status, 'Done');
 });
+
+test('HRMS Employee Master maps to Admin/Users and Location Master', async () => {
+  const a = api();
+  const u = ok(await a.post('/users', {
+    displayName: 'Auto Sync Emp', userType: 'Employee', location: ctx.ho._id, email: 'syncemp@test.local', phone: '9100000088', password: 'Password123!',
+  }), 201);
+  const emps = ok(await a.get('/entities/employee?perPage=50'));
+  const synced = emps.find((x) => x.data.loginId === u.loginId);
+  assert.ok(synced, 'Employee user created in Admin/Users auto-creates Employee Master record');
+  assert.equal(synced.data.locationType, 'Head Office');
+  assert.equal(synced.data.city, 'Noida');
+
+  const emp2 = ok(await a.post('/entities/employee', {
+    name: 'Profile Linked Emp', phone: '9100000077', joiningDate: '2026-01-01', profile: ctx.mgr.profile._id, location: ctx.ho._id,
+  }), 201);
+  assert.equal(emp2.data.loginId, ctx.mgr.profile.loginId);
+  assert.equal(emp2.ownerLoginId, ctx.mgr.profile.loginId.toLowerCase());
+  assert.equal(emp2.data.locationType, 'Head Office');
+});

@@ -17,6 +17,7 @@ import {
 } from '../models/crm.inventory.js';
 import { CrmError, requireCrmRole } from '../middleware/context.js';
 import { loginIdTaken } from '../../platform/loginGuard.js';
+import { linkCities, findState } from '../../dms/services/geo.service.js';
 
 const router = Router();
 const { Schema } = mongoose;
@@ -94,15 +95,16 @@ router.get('/shared/:type', asyncHandler(async (req, res) => {
   if (req.params.type === 'location' && req.query.locationType) q.locationType = { $in: list(req.query.locationType) };
   let find = s.model.find(q).sort(s.type ? 'name' : { createdAt: -1 });
   if (req.params.type === 'city') find = find.populate('parent', 'name');
-  sendSuccess(res, { data: await find.lean() });
+  const rows = await find.lean();
+  sendSuccess(res, { data: req.params.type === 'city' ? await linkCities(rows) : rows });
 }));
 
 async function sharedBody(type, b) {
   if (type === 'city') {
-    const st = await DmsMaster.findOne({ type: 'state', name: b.state }).lean();
-    return { name: b.name, parent: st?._id, attrs: { isDistrict: Boolean(b.isDistrict) }, status: b.status || 'Active' };
+    const st = await findState(b.state);
+    return { name: b.name, parent: st?._id, attrs: { isDistrict: Boolean(b.isDistrict), state: st?.name || b.state || '' }, status: b.status || 'Active' };
   }
-  if (type === 'state') return { name: b.name, code: b.code, attrs: { circle: b.circle, country: b.country || 'India' }, status: b.status || 'Active' };
+  if (type === 'state') return { name: b.name, code: b.code, attrs: { circle: b.circle, zone: b.circle, country: b.country || 'India' }, status: b.status || 'Active' };
   if (type === 'brand' || type === 'product') return { name: b.name, attrs: b.attrs || {}, status: b.status || 'Active' };
   if (type === 'location') {
     const prefix = LOCATION_TYPES[b.locationType] || 'AS';
@@ -150,6 +152,8 @@ router.put('/shared/:type/:id', requireCrmRole('Admin'), asyncHandler(async (req
   if (!s) throw new CrmError('Unknown master', 400);
   const b = await sharedBody(req.params.type, req.body || {});
   delete b.type;
+  // keep what the other panel stored in attrs (zone, GST state code …)
+  if (s.type && b.attrs) b.attrs = { ...((await s.model.findById(req.params.id).select('attrs').lean())?.attrs || {}), ...b.attrs };
   const doc = await s.model.findByIdAndUpdate(req.params.id, b, { new: true });
   if (!doc) throw new CrmError('Not found', 404);
   sendSuccess(res, { data: doc, message: 'Updated' });

@@ -367,7 +367,7 @@ const REFERENCE_UI = {
       STATUS, f('location', 'Mapped Location', 'ref', { ref: 'location' }), f('emergencyPerson', 'Emergency Contact Person'), f('emergencyPhone', 'Emergency Contact No.', 'tel'),
       f('emergencyRelation', 'Emergency Contact Relation'), f('pincode', 'Pincode'), f('remark', 'Remark', 'textarea'),
       // payroll / self-service data used by Salary Generate and the employee pages
-      f('loginId', 'DMS Login ID (links self-service pages)'), f('joiningDate', 'Date of Joining', 'date', { req: 1 }), f('department', 'Department', 'ref', { ref: 'department' }),
+      f('profile', 'Linked DMS User', 'ref', { ref: 'profile' }), f('loginId', 'DMS Login ID (links self-service pages)'), f('joiningDate', 'Date of Joining', 'date', { req: 1 }), f('department', 'Department', 'ref', { ref: 'department' }),
       f('designation', 'Designation', 'ref', { ref: 'designation' }), f('manager', 'Reporting Manager', 'ref', { ref: 'employee' }),
       f('employmentType', 'Employment Type', 'select', { opts: ['Permanent', 'Contract', 'Probation', 'Intern'], def: 'Permanent' }),
       f('basicSalary', 'Basic Salary (monthly)', 'number', { min: 0 }), f('hra', 'HRA', 'number', { min: 0 }), f('allowances', 'Other Allowances', 'number', { min: 0 }), f('pfPercent', 'PF % (on basic)', 'number', { min: 0 }),
