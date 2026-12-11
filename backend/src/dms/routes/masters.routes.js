@@ -306,9 +306,15 @@ router.post('/users', requirePage('m_users'), asyncHandler(async (req, res) => {
   // Location users belong to one location; the sales hierarchy (Sales Head, ASM …) may instead get Region / Location Type rights.
   if (userType === 'Location User' && !isId(location)) throw new DmsError('Location is required for a Location User', 422, { location: ['Required'] });
   const loc = isId(location) ? await DmsLocation.findById(location).lean() : null;
-  const loginId = req.body.loginId
-    ? String(req.body.loginId).toUpperCase()
-    : `${loc ? (loc.code.startsWith('IN') ? 'INUSR' : 'DEUSR') + loc.code.slice(2, 6) : 'INUSR'}${await nextSeq('USR')}`;
+  // Login IDs are unique across ALL companies, so an auto-generated one skips numbers another company already took.
+  let loginId = req.body.loginId ? String(req.body.loginId).toUpperCase() : '';
+  if (!loginId) {
+    const stem = loc ? (loc.code.startsWith('IN') ? 'INUSR' : 'DEUSR') + loc.code.slice(2, 6) : 'INUSR';
+    for (let n = 0; n < 200; n += 1) {
+      loginId = `${stem}${await nextSeq('USR')}`;
+      if (!(await loginIdTaken(loginId))) break;
+    }
+  }
   const [firstName, ...rest] = String(displayName).trim().split(/\s+/);
   if (await loginIdTaken(loginId)) throw new DmsError(`Login ID ${loginId} is already in use`, 409, { loginId: ['Already in use'] });
   const user = await User.create({

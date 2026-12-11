@@ -282,9 +282,14 @@ router.post('/companies/:code/dms/users', asyncHandler(async (req, res) => {
       loc = await DmsLocation.findById(b.location).select('code name').lean().catch(() => null);
       if (!loc) return fail(res, 'Location not found in this company', 422, { location: ['Not found'] });
     }
-    const loginId = b.loginId
-      ? String(b.loginId).toUpperCase().trim()
-      : `${loc ? (loc.code.startsWith('IN') ? 'INUSR' : 'DEUSR') + loc.code.slice(2, 6) : 'INUSR'}${await nextSeq('USR')}`;
+    let loginId = b.loginId ? String(b.loginId).toUpperCase().trim() : '';
+    if (!loginId) {
+      const stem = loc ? (loc.code.startsWith('IN') ? 'INUSR' : 'DEUSR') + loc.code.slice(2, 6) : 'INUSR';
+      for (let n = 0; n < 200; n += 1) {
+        loginId = `${stem}${await nextSeq('USR')}`;
+        if (!(await loginIdTaken(loginId))) break;
+      }
+    }
     if (await loginIdTaken(loginId)) return fail(res, `Login ID ${loginId} is already in use`, 409, { loginId: ['Already in use'] });
     const [firstName, ...rest] = String(b.displayName).trim().split(/\s+/);
     const user = await User.create({
