@@ -1,7 +1,7 @@
 /* Accounts, payments, expenses, CN, reconciliation and claims (reference My Account / Account / Approvals menus). */
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Wallet, Landmark, ShieldCheck, Receipt, Printer, Truck } from 'lucide-react';
+import { Wallet, Landmark, ShieldCheck, Receipt, Printer, Truck, Eye, Pencil } from 'lucide-react';
 import {
   B, useLk, useMe, o, cols, fmt, crm, crmApiError, useCrmQuery, useCrmMutation, ListPage, ActionForm, PageTitle, Toolbar, Btn, DataTable, Field, Input, Select, TextArea, Alert, MONTHS, YEARS, Filters,
 } from '../kit';
@@ -34,6 +34,7 @@ export function ExpensePage() {
   const nav = useNavigate();
   const me = useMe();
   const [f, setF] = useState({});
+  const [view, setView] = useState(null);
   const q = useCrmQuery(['expenses'], '/expenses');
   const st = useCrmMutation(({ id, status }) => crm.post(`/expenses/${id}/status`, { status }));
   const rows = (q.data?.data || []).filter((r) => inRange(r.expenseDate, f) && (!f.status || r.status === f.status) && (!f.voucherType || r.voucherType === f.voucherType));
@@ -46,8 +47,37 @@ export function ExpensePage() {
         { key: 'payeeName', label: 'Payee Name' }, { key: 'voucherType', label: 'Voucher Type/Account Head' }, { key: 'by', label: 'Entry By', render: (r) => r.location?.name }, { key: 'refNo', label: 'System Ref No.' },
         { key: 'expenseDate', label: 'Expense Date', render: (r) => fmt.dmy(r.expenseDate) }, money('amount', 'Amount'), { key: 'status', label: 'Status' },
         { key: 'attachment', label: 'Attachments', render: (r) => (r.attachment ? <a href={r.attachment} target="_blank" rel="noreferrer">View</a> : '') },
+        { key: 'print', label: 'Print', sortable: false, render: (r) => <a className="dms-icon-btn" title="Print" aria-label="Print" href={`${B}/print/expense/${r._id}`} target="_blank" rel="noreferrer"><Printer size={17} /></a> },
+        { key: 'view', label: 'View', sortable: false, render: (r) => <button type="button" className="dms-icon-btn" title="View" aria-label="View" onClick={() => setView(r)}><Eye size={17} /></button> },
         ...(me?.isAdmin ? [{ key: 'ac', label: 'Action', sortable: false, render: (r) => (r.status === 'Pending For Approval' ? <span style={{ display: 'flex', gap: 6 }}><button type="button" className="dms-btn sm" onClick={() => st.mutate({ id: r._id, status: 'Paid' })}>Approve</button><button type="button" className="dms-btn sm default" onClick={() => st.mutate({ id: r._id, status: 'Rejected' })}>Reject</button></span> : '') }] : []),
       ])} />
+      {view && (
+        <Modal open title={`Expense ${view.refNo}`} onClose={() => setView(null)}>
+          <p><b>Payee:</b> {view.payeeName} &nbsp; <b>Voucher:</b> {view.voucherType} &nbsp; <b>Status:</b> {view.status}</p>
+          <table className="dms-table"><thead><tr><th>#</th><th>Description</th><th>Amount</th></tr></thead>
+            <tbody>{(view.items || []).map((i, k) => <tr key={k}><td>{k + 1}</td><td>{i.description}</td><td>{fmt.money(i.amount)}</td></tr>)}</tbody></table>
+          <p><b>Total:</b> ₹ {fmt.money(view.amount)}</p>
+          {view.remark && <p><b>Remark:</b> {view.remark}</p>}
+        </Modal>
+      )}
+    </div>
+  );
+}
+export function ExpensePrintPage() {
+  const { id } = useParams();
+  const q = useCrmQuery(['expenses'], '/expenses');
+  const e = (q.data?.data || []).find((x) => x._id === id);
+  if (!e) return <p>{q.isLoading ? 'Loading…' : 'Expense not found'}</p>;
+  return (
+    <div style={{ maxWidth: 820, margin: '0 auto', padding: 16, font: '12px Arial, sans-serif', color: '#000', background: '#fff' }}>
+      <style>{'table{width:100%;border-collapse:collapse}td,th{border:1px solid #000;padding:5px 6px;text-align:left}.r{text-align:right}@media print{.no-print{display:none}}'}</style>
+      <div className="no-print" style={{ textAlign: 'center', marginBottom: 10 }}><button type="button" className="dms-btn" onClick={() => window.print()}>Print</button></div>
+      <h2 style={{ textAlign: 'center' }}>EXPENSE VOUCHER</h2>
+      <table><tbody><tr><td><b>Ref No.:</b> {e.refNo}<br /><b>Expense Date:</b> {fmt.dmy(e.expenseDate)}</td><td><b>Location:</b> {e.location?.name} ({e.location?.code})<br /><b>Payee:</b> {e.payeeName}<br /><b>Voucher Type:</b> {e.voucherType}</td></tr></tbody></table>
+      <table style={{ marginTop: 8 }}><thead><tr><th>#</th><th>Description</th><th className="r">Amount</th></tr></thead>
+        <tbody>{(e.items || []).map((i, k) => <tr key={k}><td>{k + 1}</td><td>{i.description}</td><td className="r">{fmt.money(i.amount)}</td></tr>)}
+          <tr><td colSpan={2} className="r"><b>Total</b></td><td className="r"><b>{fmt.money(e.amount)}</b></td></tr></tbody></table>
+      <p>Status: {e.status}</p>
     </div>
   );
 }
@@ -75,7 +105,9 @@ export function ExpenseAddPage() {
 /* ───────────── Payments ───────────── */
 export function AddPaymentPage() {
   const [form, setForm] = useState(false);
+  const [open, setOpen] = useState(null);
   const q = useCrmQuery(['payments'], '/payments');
+  const edit = useCrmMutation(({ id, body }) => crm.put(`/payments/${id}`, body));
   if (form) {
     return (
       <ActionForm title="Payment Details" icon={Wallet} url="/payments" saveLabel="Submit" onDone={() => { setForm(false); q.refetch(); }}
@@ -94,7 +126,19 @@ export function AddPaymentPage() {
       <Toolbar><Btn onClick={() => setForm(true)}>Add New Payment</Btn></Toolbar>
       <DataTable rows={q.data?.data || []} loading={q.isLoading} columns={cols([
         { key: 't', label: 'To Location', render: (r) => r.toLocation?.name }, { key: 'docNo', label: 'Document No.' }, { key: 'createdAt', label: 'Document Date', render: (r) => fmt.dmy(r.createdAt) },
-        { key: 'mode', label: 'Payment Mode' }, money('amount', 'Amount'), { key: 'status', label: 'Status' }, { key: 'attachment', label: 'Attachment', render: (r) => (r.attachment ? <a href={r.attachment} target="_blank" rel="noreferrer">View</a> : '') }])} />
+        { key: 'mode', label: 'Payment Mode' }, money('amount', 'Amount'), { key: 'status', label: 'Status' }, { key: 'attachment', label: 'Attachment', render: (r) => (r.attachment ? <a href={r.attachment} target="_blank" rel="noreferrer">View</a> : '') },
+        { key: 've', label: 'View/Edit', sortable: false, render: (r) => <button type="button" className="dms-icon-btn" title={r.status === 'Pending' ? 'Edit' : 'View'} aria-label="View/Edit" onClick={() => setOpen(r)}>{r.status === 'Pending' ? <Pencil size={17} /> : <Eye size={17} />}</button> }])} />
+      {open && (open.status === 'Pending' ? (
+        <SimpleModal title={`Edit ${open.docNo}`} onClose={() => setOpen(null)}
+          defaults={{ amount: open.amount, mode: open.mode, ddChequeNo: open.ddChequeNo || '', courierName: open.courierName || '', docketNo: open.docketNo || '' }}
+          fields={[{ n: 'amount', label: 'Amount', t: 'number', req: true }, { n: 'mode', label: 'Payment Mode', o: ['Cash', 'DD', 'Cheque', 'NEFT', 'RTGS'], req: true }, { n: 'ddChequeNo', label: 'DD/Cheque No.' }, { n: 'courierName', label: 'Courier Name' }, { n: 'docketNo', label: 'Docket No.' }]}
+          onSave={(body) => edit.mutateAsync({ id: open._id, body })} />
+      ) : (
+        <Modal open title={open.docNo} onClose={() => setOpen(null)}>
+          <p><b>To:</b> {open.toLocation?.name}</p><p><b>Amount:</b> ₹ {fmt.money(open.amount)} ({open.mode})</p><p><b>Status:</b> {open.status}</p>
+          {open.ddChequeNo && <p><b>DD/Cheque No.:</b> {open.ddChequeNo}</p>}
+        </Modal>
+      ))}
     </div>
   );
 }

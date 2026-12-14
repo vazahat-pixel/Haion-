@@ -1,6 +1,7 @@
 /* Super Admin: add a location or a user (with a role) inside one company's Distributor or Service panel. */
 import { useState } from 'react';
 import { Field, Input, Select, Alert, Modal, Btn } from '@/distributor/components/ui';
+import { STATES, stateCodeOf } from '@/distributor/pages/masters.config';
 import { call } from './api';
 
 const DMS_LOC = ['Head Office', 'Branch', 'Super Stockist', 'Distributor', 'Dealer', 'Retailer'];
@@ -53,7 +54,7 @@ export default function AddModal({ kind, company, data, dmsRoles, onClose, onDon
     <>
       <Field label="Name" required error={E('name')}><Input value={v.name} onChange={set('name')} /></Field>
       <Field label="Location Type" required error={E('locationType')}><Select options={types} value={v.locationType} onChange={set('locationType')} /></Field>
-      <Field label="State" required error={E('state')}><Input value={v.state} onChange={set('state')} placeholder="e.g. Uttar Pradesh" /></Field>
+      <Field label="State" required error={E('state')}><Select options={STATES} value={v.state} onChange={(e) => setV((s) => ({ ...s, state: e.target.value, stateCode: stateCodeOf(e.target.value) }))} /></Field>
       <Field label="State Code" required error={E('stateCode')}><Input value={v.stateCode} onChange={set('stateCode')} placeholder="e.g. UP" maxLength={2} /></Field>
       <Field label="City" required error={E('city')}><Input value={v.city} onChange={set('city')} /></Field>
       <Field label="Phone" error={E('phone')}><Input value={v.phone} onChange={set('phone')} /></Field>

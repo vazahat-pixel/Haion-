@@ -236,14 +236,16 @@ export const RetailInvoiceListPage = () => (
 export function PurchaseReturnPage() {
   const nav = useNavigate();
   const [modal, setModal] = useState(null);
+  const [items, setItems] = useState(null);
   return (
     <>
       <DocList title="Purchase Return" icon={Truck} url="/dispatches" params={{ docType: 'Purchase Return' }} filters={[DATE]} filterFn={(r, f) => inRange(r.createdAt, f)}
         toolbar={<Btn onClick={() => nav(`${B}/purchase-return/new`)}>Add New</Btn>}
         columns={[{ key: 'f', label: 'From Location Name', render: (r) => r.fromLocation?.name }, { key: 't', label: 'To Location Name', render: (r) => r.toLocation?.name }, { key: 'docNo', label: 'Challan No.' },
-          { key: 'createdAt', label: 'Entry Date', render: (r) => fmt.dmy(r.createdAt) }, { key: 'status', label: 'Status' }, { key: 'print', label: 'Print', sortable: false, render: printBtn },
+          { key: 'createdAt', label: 'Entry Date', render: (r) => fmt.dmy(r.createdAt) }, { key: 'status', label: 'Status' }, { key: 'view', label: 'View', sortable: false, render: (r) => iconBtn('View', Eye, () => setItems(r)) }, { key: 'print', label: 'Print', sortable: false, render: printBtn },
           { key: 'uc', label: 'Update Courier', sortable: false, render: (r) => iconBtn('Update Courier', Truck, () => setModal(r)) }]} />
       {modal && <CourierModal doc={modal} onClose={() => setModal(null)} />}
+      {items && <ItemsModal title={items.docNo} items={items.items} onClose={() => setItems(null)} />}
     </>
   );
 }
@@ -294,15 +296,18 @@ function InvoicesChallans({ title, docTypes, fromMe = true, cancel = false }) {
   const me = useMe();
   const [modal, setModal] = useState(null);
   const canc = useCrmMutation((id) => crm.post(`/dispatches/${id}/cancel`));
+  const [items, setItems] = useState(null);
   return (
     <>
       <DocList title={title} icon={Truck} url="/dispatches" params={{ docType: docTypes.join(',') }}
         filters={[DATE, { n: 'status', label: 'Document Status', o: ['Processed', 'Dispatched', 'Received', 'Cancelled'], ph: '--Please Select-' }, { n: 'location', label: 'Location Name', o: (lk) => o.loc(lk.locations), ph: '--Please Select-' }]}
         filterFn={(r, f) => (!fromMe || me?.isAdmin || String(r.fromLocation?._id) === String(me?.location?._id)) && inRange(r.createdAt, f) && (!f.status || r.status === f.status) && (!f.location || String(r.toLocation?._id) === f.location)}
-        columns={DOC_COLS([{ key: 'view', label: 'View', sortable: false, render: printBtn },
+        columns={DOC_COLS([{ key: 'view', label: 'View', sortable: false, render: (r) => iconBtn('View', Eye, () => setItems(r)) },
+          { key: 'print', label: 'Print', sortable: false, render: printBtn },
           { key: 'uc', label: 'Update Courier', sortable: false, render: (r) => (r.status === 'Dispatched' ? iconBtn('Update Courier', Truck, () => setModal(r)) : '') },
           ...(cancel ? [{ key: 'ac', label: 'Action', sortable: false, render: (r) => (['Dispatched', 'Processed'].includes(r.status) ? <button type="button" className="dms-btn sm danger" onClick={() => window.confirm(`Cancel ${r.docNo}? Stock will be returned.`) && canc.mutate(r._id)}>Cancel</button> : '') }] : [])])} />
       {modal && <CourierModal doc={modal} onClose={() => setModal(null)} />}
+      {items && <ItemsModal title={items.docNo} items={items.items} onClose={() => setItems(null)} />}
     </>
   );
 }
@@ -312,11 +317,15 @@ export const InvoiceCancelPage = () => <InvoicesChallans title="Invoice Cancella
 
 export function EngIssueListPage() {
   const nav = useNavigate();
+  const [items, setItems] = useState(null);
   return (
+    <>
     <DocList title="Spare Issue To Engineer" icon={Package} url="/dispatches" params={{ docType: 'Engineer Issue' }} filters={[DATE]} filterFn={(r, f) => inRange(r.createdAt, f)}
       toolbar={<Btn onClick={() => nav(`${B}/eng-issue/new`)}>Add New</Btn>}
       columns={[{ key: 'f', label: 'From Location Name', render: (r) => r.fromLocation?.name }, { key: 'u', label: 'To User Name', render: (r) => r.toEngineer?.displayName || '' }, { key: 'docNo', label: 'Challan No.' },
-        { key: 'createdAt', label: 'Entry Date', render: (r) => fmt.dmy(r.createdAt) }, { key: 'jobNo', label: 'Job No.' }, { key: 'totalQty', label: 'Qty' }, { key: 'status', label: 'Status' }, { key: 'print', label: 'Print', sortable: false, render: printBtn }]} />
+        { key: 'createdAt', label: 'Entry Date', render: (r) => fmt.dmy(r.createdAt) }, { key: 'jobNo', label: 'Job No.' }, { key: 'totalQty', label: 'Qty' }, { key: 'status', label: 'Status' }, { key: 'view', label: 'View', sortable: false, render: (r) => iconBtn('View', Eye, () => setItems(r)) }, { key: 'print', label: 'Print', sortable: false, render: printBtn }]} />
+    {items && <ItemsModal title={items.docNo} items={items.items} onClose={() => setItems(null)} />}
+    </>
   );
 }
 

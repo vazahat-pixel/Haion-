@@ -196,8 +196,12 @@ router.get('/po', asyncHandler(async (req, res) => {
   sendSuccess(res, { data: rows });
 }));
 
-router.post('/po', asyncHandler(async (req, res) => {
+router.post('/po', requireCrmRole('Admin', 'ASP', 'WH'), asyncHandler(async (req, res) => {
   const b = req.body || {};
+  // An ASP orders only for itself and never raises a vendor PO (that is the warehouse's job).
+  const isAsp = !req.crm.isAdmin && req.crm.crmRole === 'ASP';
+  if (isAsp && b.poType === 'VENDOR') throw new CrmError('Vendor POs are raised by the warehouse', 403);
+  if (isAsp && b.fromLocation && String(b.fromLocation) !== req.crm.locationId) throw new CrmError('You can raise a PO only for your own location', 403);
   const fromLoc = b.fromLocation || req.crm.locationId;
   if (!fromLoc || !b.items?.length) throw new CrmError('Location and items are required', 422);
   const seq = await nextCrmSeq('po');

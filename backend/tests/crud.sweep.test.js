@@ -23,7 +23,6 @@ const api = (base, token) => ({
   post: (u, b) => request(app).post(`${base}${u}`).set('Authorization', `Bearer ${token}`).send(b),
   put: (u, b) => request(app).put(`${base}${u}`).set('Authorization', `Bearer ${token}`).send(b),
 });
-const NEEDS_FILE_OR_ROWS = ['lead', 'quote', 'target', 'pjp', 'expense', 'query', 'appfeedback', 'claim', 'activity', 'notice', 'policy', 'resign', 'mydoc'];
 const today = new Date().toISOString().slice(0, 10);
 const rowsOf = (b) => b?.data?.rows || b?.data?.data || b?.data?.items || (Array.isArray(b?.data) ? b.data : []);
 
@@ -119,13 +118,22 @@ for (const company of ['HAION', 'BETA']) {
           return o ? (fd.t === 'multiref' ? [o] : o) : undefined;
         }
         case 'checkbox': return true;
+        case 'url': return 'https://example.com/a.pdf';
+        case 'file': return '/uploads/sweep-test.pdf';
+        case 'multiselect': return [fd.opts[0]];
+        case 'lines': { const prod = rowsOf((await d.get('/products')).body)[0]; return [{ product: prod?._id, qty: 2, price: 100 }]; }
+        case 'grid': {
+          const prod = rowsOf((await d.get('/products')).body)[0];
+          const cell = { number: 5, date: today, product: prod?._id };
+          return [Object.fromEntries(fd.cols.map((c) => [c.n, cell[c.t] ?? (c.t === 'select' ? c.opts[0] : 'row')]))];
+        }
         default: return `${fd.l || fd.n} ${i}`;
       }
     };
     let i = 0;
     for (let pass = 0; pass < 3; pass += 1) {
       for (const [key, s] of Object.entries(schemas)) {
-        if (made[key] || s.noCreate || NEEDS_FILE_OR_ROWS.includes(key)) continue;
+        if (made[key] || s.noCreate) continue;
         i += 1;
         const body = {};
         for (const fd of s.fields) { const v = await value(fd, i); if (v !== undefined) body[fd.n] = v; }
@@ -148,7 +156,7 @@ for (const company of ['HAION', 'BETA']) {
         }
       }
     }
-    console.log(`\n[${company}] entity types created: ${Object.keys(made).length}/${Object.entries(schemas).filter(([k, s]) => !s.noCreate && !NEEDS_FILE_OR_ROWS.includes(k)).length}`);
+    console.log(`\n[${company}] entity types created: ${Object.keys(made).length}/${Object.values(schemas).filter((s) => !s.noCreate).length}`);
     assert.deepEqual(fails, [], `\n${company} CRUD problems:\n - ${fails.join('\n - ')}`);
   });
 }

@@ -86,13 +86,32 @@ router.get('/payments', asyncHandler(async (req, res) => {
   sendSuccess(res, { data: rows });
 }));
 
+// Only these come from the form. Status, document number and owner are always set by the server.
+const PAYMENT_FIELDS = ['amount', 'mode', 'bankName', 'accountNo', 'ddChequeNo', 'ddDate', 'courierName', 'docketNo', 'courierDate', 'attachment', 'toLocation', 'remark'];
+const EXPENSE_FIELDS = ['payeeName', 'voucherType', 'billNo', 'expenseDate', 'attachment', 'remark', 'items'];
+const only = (body, keys) => Object.fromEntries(keys.filter((k) => body[k] !== undefined && body[k] !== '').map((k) => [k, body[k]]));
+const ownLocation = (req, asked) => {
+  if (req.crm.isAdmin) return asked || req.crm.locationId;
+  if (asked && String(asked) !== req.crm.locationId) throw new CrmError('You can enter this only for your own location', 403);
+  return req.crm.locationId;
+};
+
+router.put('/payments/:id', requireCrmRole('ASP'), asyncHandler(async (req, res) => {
+  const pay = await CrmPayment.findOne({ _id: req.params.id, ...(req.crm.isAdmin ? {} : { fromLocation: req.crm.locationId }) });
+  if (!pay) throw new CrmError('Payment not found', 404);
+  if (pay.status !== 'Pending') throw new CrmError('Only a pending payment can be edited', 422);
+  pay.set(only(req.body || {}, PAYMENT_FIELDS));
+  await pay.save();
+  sendSuccess(res, { data: pay, message: `Payment ${pay.docNo} updated` });
+}));
+
 router.post('/payments', requireCrmRole('ASP'), asyncHandler(async (req, res) => {
   const b = req.body || {};
-  const fromLocation = b.fromLocation || req.crm.locationId;
+  const fromLocation = ownLocation(req, b.fromLocation);
   if (!fromLocation || !b.toLocation || !b.amount || !b.mode) throw new CrmError('Location, Amount and Mode are required', 422);
   const seq = await nextCrmSeq('payment');
   const docNo = `PAY${String(seq).padStart(5, '0')}`;
-  const doc = await CrmPayment.create({ ...b, docNo, fromLocation, createdBy: req.user._id });
+  const doc = await CrmPayment.create({ ...only(b, PAYMENT_FIELDS), docNo, fromLocation, createdBy: req.user._id });
   sendCreated(res, { data: doc, message: `Payment ${docNo} submitted` });
 }));
 
@@ -181,7 +200,8 @@ router.post('/claims/:id/approve', requireCrmRole('Admin'), asyncHandler(async (
 }));
 
 router.post('/claims/:id/dispatch', requireCrmRole('Admin', 'ASP'), asyncHandler(async (req, res) => {
-  const claim = await CrmClaim.findByIdAndUpdate(req.params.id, {
+  const mine = req.crm.isAdmin ? {} : { location: req.crm.locationId };
+  const claim = await CrmClaim.findOneAndUpdate({ _id: req.params.id, ...mine }, {
     courierName: req.body.courierName,
     docketNo: req.body.docketNo,
     dispatchDate: new Date(),
@@ -201,12 +221,12 @@ router.get('/expenses', asyncHandler(async (req, res) => {
 
 router.post('/expenses', requireCrmRole('ASP', 'WH'), asyncHandler(async (req, res) => {
   const b = req.body || {};
-  const location = b.location || req.crm.locationId;
+  const location = ownLocation(req, b.location);
   if (!location || !b.payeeName || !b.voucherType) throw new CrmError('Location, Payee Name and Voucher Type are required', 422);
   const seq = await nextCrmSeq('expense');
   const refNo = `EXP${String(seq).padStart(5, '0')}`;
   const amount = (b.items || []).reduce((s, i) => s + Number(i.amount || 0), 0) || Number(b.amount || 0);
-  const doc = await CrmExpense.create({ ...b, refNo, location, amount, createdBy: req.user._id });
+  const doc = await CrmExpense.create({ ...only(b, EXPENSE_FIELDS), refNo, location, amount, createdBy: req.user._id });
   sendCreated(res, { data: doc, message: `Expense ${refNo} submitted` });
 }));
 

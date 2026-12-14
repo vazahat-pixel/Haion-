@@ -47,8 +47,7 @@ test('super admin adds locations and users to a company', async ({ page }) => {
   await expect(page.getByText('Please correct the highlighted fields.')).toBeVisible();
   await page.getByLabel(/^Name\b/).fill('Add Corp HO');
   await page.getByLabel('Location Type').selectOption('Head Office');
-  await page.getByLabel(/^State\b/).first().fill('Uttar Pradesh');
-  await page.getByLabel('State Code').fill('UP');
+  await page.getByLabel(/^State\b/).first().selectOption('Uttar Pradesh');
   await page.getByLabel('City').fill('Noida');
   await page.getByLabel('Address').fill('Sector 62');
   await page.getByRole('button', { name: 'Save' }).click();
@@ -71,8 +70,7 @@ test('super admin adds locations and users to a company', async ({ page }) => {
   await page.getByRole('button', { name: 'Add Location' }).click();
   await page.getByLabel(/^Name\b/).fill('Add Corp ASP');
   await page.getByLabel('Location Type').selectOption('ASP');
-  await page.getByLabel(/^State\b/).first().fill('Delhi');
-  await page.getByLabel('State Code').fill('DL');
+  await page.getByLabel(/^State\b/).first().selectOption('Delhi');
   await page.getByLabel('City').fill('Delhi');
   await page.getByLabel('Address').fill('Okhla');
   await page.getByLabel('User ID (login)').fill(`${code}ASP`);

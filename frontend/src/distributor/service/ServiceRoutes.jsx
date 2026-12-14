@@ -32,7 +32,7 @@ for (const n of ['AspPoPage', 'AspPoAddPage', 'PnaBucketPage', 'StockInPage', 'W
   'FaultyBinPage', 'FaultyDispatchedPage', 'WhInvoicesPage', 'InvoiceCancelPage', 'EngIssueListPage', 'EngIssueAddPage', 'EngDemandPage', 'EngFaultyReturnPage', 'LocalGrnPage', 'LocalGrnAddPage',
   'VendorPoPage', 'VendorPoAddPage', 'GateEntryPage', 'ReceiveGrnPage', 'WhPoPage', 'DirectDispatchPage', 'StnPage', 'ScrapOutPage', 'PoCancelPage', 'StockAdjustmentPage', 'DocPrintPage']) P[n] = pick(Inv, n);
 for (const n of ['ExpensePage', 'ExpenseAddPage', 'AddPaymentPage', 'PaymentReceivePage', 'AccountStatusPage', 'LedgerPage', 'TransferPage', 'AdjustmentPage', 'CnPage', 'ReconciliationPage',
-  'ClaimGeneratePage', 'ClaimApprovalPage', 'ClaimInvoicePage', 'ClaimPrintPage']) P[n] = pick(Fin, n);
+  'ClaimGeneratePage', 'ClaimApprovalPage', 'ClaimInvoicePage', 'ClaimPrintPage', 'ExpensePrintPage']) P[n] = pick(Fin, n);
 
 function PrintShell() {
   return <div style={{ background: '#fff', minHeight: '100vh', color: '#000' }}><Suspense fallback={null}><Outlet /></Suspense></div>;
@@ -55,6 +55,7 @@ function GuardedServiceRoutes() {
         <Route path="doc/:id" element={<P.DocPrintPage />} />
         <Route path="po/:id" element={<P.DocPrintPage po />} />
         <Route path="claim/:id" element={<P.ClaimPrintPage />} />
+        <Route path="expense/:id" element={<P.ExpensePrintPage />} />
       </Route>
       <Route element={<ServiceLayout />}>
         <Route index element={<Navigate to="/distributor/service/home" replace />} />

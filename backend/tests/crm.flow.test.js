@@ -423,3 +423,20 @@ test('stock documents: cancel returns stock, return receive + CN, reconciliation
   assert.equal(again.length, 1, 'cancelled PO puts the part back in the PNA bucket');
   assert.equal((await crmApi(wh).post(`/po/${po._id}/dispatch`, {})).status, 422, 'cancelled PO cannot be dispatched');
 });
+
+test('an ASP cannot self-approve money or touch another location', async () => {
+  const asp = await tokenOf('PY0003');
+  const other = await tokenOf('OASP01');
+  const wh = (await crmApi(asp).get('/lookups')).body.data.whs[0];
+  const pay = ok(await crmApi(asp).post('/payments', { amount: 500, mode: 'Cash', toLocation: wh._id, status: 'Received', docNo: 'FAKE1' }), 201);
+  assert.equal(pay.status, 'Pending', 'status comes from the server');
+  assert.notEqual(pay.docNo, 'FAKE1');
+  assert.equal((await crmApi(other).post('/payments', { amount: 1, mode: 'Cash', toLocation: wh._id, fromLocation: ctx.asp._id })).status, 403);
+  assert.equal((await crmApi(other).put(`/payments/${pay._id}`, { amount: 9 })).status, 404);
+  const edited = ok(await crmApi(asp).put(`/payments/${pay._id}`, { amount: 750, status: 'Received' }));
+  assert.equal(edited.amount, 750);
+  assert.equal(edited.status, 'Pending');
+  const exp = ok(await crmApi(asp).post('/expenses', { payeeName: 'P', voucherType: 'Courier', billNo: 'B1', expenseDate: '2026-12-01', status: 'Paid', items: [{ description: 'x', amount: 10 }] }), 201);
+  assert.equal(exp.status, 'Pending For Approval');
+  assert.equal((await crmApi(other).post('/expenses', { payeeName: 'P', voucherType: 'Courier', location: ctx.asp._id })).status, 403);
+});
