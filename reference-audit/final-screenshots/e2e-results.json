@@ -2,14 +2,14 @@
   "config": {
     "argv": [
       "C:\\Program Files\\nodejs\\node.exe",
-      "c:\\Users\\admin\\Desktop\\Haion-\\frontend\\node_modules\\@playwright\\test\\cli.js",
+      "C:\\Users\\admin\\Desktop\\Haion-\\frontend\\node_modules\\@playwright\\test\\cli.js",
       "test",
       "-c",
       "playwright.dms.config.js",
-      "e2e/dms/00-login.spec.js"
+      "e2e/dms/15-super-add.spec.js"
     ],
-    "configFile": "c:\\Users\\admin\\Desktop\\Haion-\\frontend\\playwright.dms.config.js",
-    "rootDir": "c:/Users/admin/Desktop/Haion-/frontend/e2e/dms",
+    "configFile": "C:\\Users\\admin\\Desktop\\Haion-\\frontend\\playwright.dms.config.js",
+    "rootDir": "C:/Users/admin/Desktop/Haion-/frontend/e2e/dms",
     "failOnFlakyTests": false,
     "forbidOnly": false,
     "fullyParallel": false,
@@ -25,7 +25,7 @@
     "preserveOutput": "always",
     "projects": [
       {
-        "outputDir": "c:/Users/admin/Desktop/Haion-/frontend/test-results",
+        "outputDir": "C:/Users/admin/Desktop/Haion-/frontend/test-results",
         "repeatEach": 1,
         "retries": 0,
         "metadata": {
@@ -33,7 +33,7 @@
         },
         "id": "chromium",
         "name": "chromium",
-        "testDir": "c:/Users/admin/Desktop/Haion-/frontend/e2e/dms",
+        "testDir": "C:/Users/admin/Desktop/Haion-/frontend/e2e/dms",
         "testIgnore": [],
         "testMatch": [
           "**/*.@(spec|test).?(c|m)[jt]s?(x)"
@@ -68,14 +68,14 @@
   },
   "suites": [
     {
-      "title": "00-login.spec.js",
-      "file": "00-login.spec.js",
+      "title": "15-super-add.spec.js",
+      "file": "15-super-add.spec.js",
       "column": 0,
       "line": 0,
       "specs": [
         {
-          "title": "signed-out visit to any Distributor page lands on the Distributor sign-in page, then returns there after login",
-          "ok": true,
+          "title": "super admin adds locations and users to a company",
+          "ok": false,
           "tags": [],
           "tests": [
             {
@@ -88,91 +88,36 @@
                 {
                   "workerIndex": 0,
                   "parallelIndex": 0,
-                  "status": "passed",
-                  "duration": 5368,
-                  "errors": [],
+                  "status": "failed",
+                  "duration": 0,
+                  "error": {
+                    "message": "Error: worker process exited unexpectedly (code=143, signal=null)"
+                  },
+                  "errors": [
+                    {
+                      "message": "Error: worker process exited unexpectedly (code=143, signal=null)"
+                    }
+                  ],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-19T12:58:23.871Z",
+                  "startTime": "2026-12-08T06:15:17.471Z",
                   "annotations": [],
-                  "attachments": []
+                  "attachments": [
+                    {
+                      "name": "error-context",
+                      "contentType": "text/markdown",
+                      "path": "C:\\Users\\admin\\Desktop\\Haion-\\frontend\\test-results\\15-super-add-super-admin-a-f16b7-ions-and-users-to-a-company-chromium\\error-context.md"
+                    }
+                  ]
                 }
               ],
-              "status": "expected"
+              "status": "unexpected"
             }
           ],
-          "id": "b63fff450a7c50dda52b-9f3016c304d68fa8ca9d",
-          "file": "00-login.spec.js",
-          "line": 9,
-          "column": 1
-        },
-        {
-          "title": "wrong password shows an error and stays on the page; /dms is a short link to the sign-in page",
-          "ok": true,
-          "tags": [],
-          "tests": [
-            {
-              "timeout": 2400000,
-              "annotations": [],
-              "expectedStatus": "passed",
-              "projectId": "chromium",
-              "projectName": "chromium",
-              "results": [
-                {
-                  "workerIndex": 0,
-                  "parallelIndex": 0,
-                  "status": "passed",
-                  "duration": 2421,
-                  "errors": [],
-                  "stdout": [],
-                  "stderr": [],
-                  "retry": 0,
-                  "startTime": "2026-11-19T12:58:29.543Z",
-                  "annotations": [],
-                  "attachments": []
-                }
-              ],
-              "status": "expected"
-            }
-          ],
-          "id": "b63fff450a7c50dda52b-df66fffa0cc9f3bb547c",
-          "file": "00-login.spec.js",
-          "line": 25,
-          "column": 1
-        },
-        {
-          "title": "domain root opens the Distributor; the old ERP home moved to /erp",
-          "ok": true,
-          "tags": [],
-          "tests": [
-            {
-              "timeout": 2400000,
-              "annotations": [],
-              "expectedStatus": "passed",
-              "projectId": "chromium",
-              "projectName": "chromium",
-              "results": [
-                {
-                  "workerIndex": 0,
-                  "parallelIndex": 0,
-                  "status": "passed",
-                  "duration": 2118,
-                  "errors": [],
-                  "stdout": [],
-                  "stderr": [],
-                  "retry": 0,
-                  "startTime": "2026-11-19T12:58:31.989Z",
-                  "annotations": [],
-                  "attachments": []
-                }
-              ],
-              "status": "expected"
-            }
-          ],
-          "id": "b63fff450a7c50dda52b-7a38e143898ba46a4558",
-          "file": "00-login.spec.js",
-          "line": 38,
+          "id": "49a65bb0f83b19489524-1c2b0cdddefbe6a0bbeb",
+          "file": "15-super-add.spec.js",
+          "line": 26,
           "column": 1
         }
       ]
@@ -180,11 +125,11 @@
   ],
   "errors": [],
   "stats": {
-    "startTime": "2026-11-19T12:58:22.933Z",
-    "duration": 11338.217999999999,
-    "expected": 3,
+    "startTime": "2026-12-08T06:15:11.953Z",
+    "duration": 260509.64899999998,
+    "expected": 0,
     "skipped": 0,
-    "unexpected": 0,
+    "unexpected": 1,
     "flaky": 0
   }
 }
