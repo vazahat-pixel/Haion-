@@ -9,7 +9,7 @@ import { FilterBar } from './MasterPages';
 
 /*
  * Admin/Users, laid out like the reference (adminusermgt.php / addAdminUser.php / update_permission.php / emp_history.php):
- *  - list: Login Id, User Name, User Type, Department / Area, Reports To, Phone No., Email-id, Status, View/Edit, History
+ *  - list: Login Id, User Type, Department / Area, Reports To, Phone No., Email-id, Status, View/Edit, History
  *  - add / edit: two-column form plus the mapping of the chosen type (area, department, Reports To, employee onboarding);
  *    edit adds "User Id" and the "Update Rights" button
  *  - Update User Permission: tabs Master / Region, Processes, Locations, Product Category, Brand
@@ -56,7 +56,7 @@ export function UserList() {
       <DataTable
         loading={isFetching && !data} rows={data?.data} total={data?.pagination?.total ?? 0} {...list.tableProps}
         columns={[
-          { key: '#', label: 'S.No' }, { key: 'loginId', label: 'Login Id' }, { key: 'displayName', label: 'User Name' },
+          { key: '#', label: 'S.No' }, { key: 'loginId', label: 'Login Id' },
           { key: 'userType', label: 'User Type', render: (r) => typeLabel(r.userType, codes) },
           { key: 'map', label: 'Department / Area', sortable: false, render: mappedTo }, { key: 'boss', label: 'Reports To', sortable: false, render: reportsTo },
           { key: 'ph', label: 'Phone No.', render: (r) => r.user?.phone }, { key: 'em', label: 'Email-id', render: (r) => <span className="dms-wrap-any">{r.user?.email}</span> },
