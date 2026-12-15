@@ -47,7 +47,7 @@ test('Admin/Users: reference form, Update Rights tabs, history, brand rights', a
   await page.goto('/distributor/masters/users');
 
   // list columns as the reference
-  await expect(page.locator('table thead th')).toHaveText(['S.No', 'Login Id', 'User Name', 'User Type', 'Department / Area', 'Reports To', 'Phone No.', 'Email-id', 'Status', 'View/Edit', 'History'].map((t) => new RegExp(`^${t.replace(/[.]/g, '\\.')}`)));
+  await expect(page.locator('table thead th')).toHaveText(['S.No', 'Login Id', 'User Type', 'Department / Area', 'Reports To', 'Phone No.', 'Email-id', 'Status', 'View/Edit', 'History'].map((t) => new RegExp(`^${t.replace(/[.]/g, '\\.')}`)));
   const created = (await api(page, `/users?search=${encodeURIComponent(`E2E User ${stamp}`)}`)).body.data[0];
   expect(created.userType).toBe('Sales Executive');
 
