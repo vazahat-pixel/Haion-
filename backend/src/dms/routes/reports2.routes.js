@@ -8,6 +8,7 @@ import { DmsLocation, DmsMaster, DmsProduct } from '../models/master.models.js';
 import { DmsEntity } from '../models/entity.model.js';
 import { requirePage } from '../middleware/context.js';
 import { DmsError, round2 } from '../services/core.service.js';
+import { teamLoginIds } from '../services/user.service.js';
 
 const router = Router();
 const isId = (v) => mongoose.isValidObjectId(v);
@@ -66,7 +67,7 @@ router.get('/dash-lead', requirePage('dash_lead'), asyncHandler(async (req, res)
   const range = {};
   if (req.query.from) range.$gte = new Date(req.query.from);
   if (req.query.to) range.$lte = new Date(`${req.query.to}T23:59:59`);
-  const scope = req.dms.isAdmin ? {} : { $or: [{ location: { $in: req.dms.allowedLocationIds } }, { ownerLoginId: String(req.dms.loginId).toLowerCase() }] };
+  const scope = req.dms.isAdmin ? {} : { $or: [{ location: { $in: req.dms.allowedLocationIds } }, { ownerLoginId: { $in: [String(req.dms.loginId).toLowerCase(), ...await teamLoginIds(req.dms.profile?._id)] } }] };
   const leads = await DmsEntity.find({ type: 'lead', ...scope, ...(Object.keys(range).length ? { createdAt: range } : {}) }).lean();
   const leadIds = leads.map((l) => String(l._id));
   const quotes = await DmsEntity.find({ type: 'quote', 'data.lead': { $in: leadIds } }).select('data.lead data.lines').lean();

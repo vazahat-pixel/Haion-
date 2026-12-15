@@ -22,7 +22,15 @@ const SERVICE_ROLE_INFO = {
 const DMS_ROLE_INFO = {
   Admin: 'Full Distributor rights',
   'Location User': 'Works for one location (HO, Branch, Dealer …)',
+  Director: 'Top of the sales team',
+  'Sales Head': 'Covers one or more zones',
+  'Regional Sales Head': 'Covers one or more zones',
+  'State Head': 'Covers states',
+  'Area Sales Manager': 'Covers states or cities',
+  'Territory Sales Manager': 'Covers states or cities',
   'Sales Executive': 'Field sales: beats, leads',
+  'Office User': 'Office staff of one department',
+  Employee: 'Employee with onboarding details',
 };
 
 const USER_COLS = [

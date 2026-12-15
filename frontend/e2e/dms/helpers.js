@@ -25,6 +25,7 @@ export async function login(page, email) {
 
 /** Expand every sidebar group and return the visible menu links [{ group, label, href }]. */
 export async function menuLinks(page) {
+  await page.locator('.dms-title, .dms-tiles').first().waitFor(); // the first page after sign-in also opens its own group
   const groups = page.locator('.dms-menu > li > button.dms-mi');
   const n = await groups.count();
   const out = [];
@@ -33,7 +34,8 @@ export async function menuLinks(page) {
     const label = (await g.innerText()).trim();
     if (/logout/i.test(label)) continue;
     if ((await g.getAttribute('aria-expanded')) !== 'true') await g.click();
-    const links = page.locator('.dms-menu > li.open .dms-sub a');
+    await expect(g).toHaveAttribute('aria-expanded', 'true');
+    const links = g.locator('xpath=..').locator('.dms-sub a'); // not those of a group that is still closing
     for (let j = 0; j < (await links.count()); j += 1) {
       const a = links.nth(j);
       out.push({ group: label, label: (await a.innerText()).trim(), href: await a.getAttribute('href') });

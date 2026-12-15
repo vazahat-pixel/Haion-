@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams, Navigate, useOutletConte
 import { FileText } from 'lucide-react';
 import { dms, useDmsQuery, useDmsMutation, apiError, fmt } from '../api';
 import {
-  PageTitle, Toolbar, Btn, BackBtn, DataTable, useListState, Field, Input, Select, TextArea, Alert, Panel, KV, Status, ViewLink, EditLink, Modal,
+  PageTitle, Toolbar, Btn, BackBtn, DataTable, useListState, Field, Input, Select, TextArea, Alert, Panel, KV, Status, ViewLink, EditLink, Modal, ruleProps,
 } from '../components/ui';
 import { LineItems, emptyLine, toPayloadLines } from '../components/LineItems';
 import { QuoteLines, GridInput, GridView, emptyQuoteLine } from '../components/GridInputs';
@@ -218,7 +218,7 @@ function FieldInput({ fd, v, set, err }) {
         {fd.opts.map((o) => <option key={o} value={o}>{o}</option>)}
       </select>
     );
-    default: return <Input {...common} value={v ?? ''} onChange={(e) => set(e.target.value)} />;
+    default: return <Input {...common} value={v ?? ''} onChange={(e) => set(e.target.value)} {...ruleProps(fd, set)} />;
   }
 }
 

@@ -106,7 +106,9 @@ for (const company of ['HAION', 'BETA']) {
     /* ── entities (lead, quote, target, expense, leave, notice, employee …): all types ── */
     const schemas = (await d.get('/entities/schemas')).body.data.types;
     const made = {};
+    const IDENTITY = { panNo: 'ABCDE1234F', aadhaarNo: '123456789012', uanNo: '123456789012', bankAccountNo: '50100123456789', bankIfsc: 'HDFC0001234' };
     const value = async (fd, i) => {
+      if (fd.re) return IDENTITY[fd.n];
       switch (fd.t) {
         case 'number': return Math.max(fd.min ?? 1, 5);
         case 'date': return today;

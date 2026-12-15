@@ -4,14 +4,13 @@ import { asyncHandler } from '../../utils/asyncHandler.js';
 import { sendSuccess, sendCreated, sendPaginated } from '../../utils/apiResponse.js';
 import { parsePagination } from '../../utils/pagination.util.js';
 import User from '../../models/User.model.js';
-import { loginIdTaken } from '../../platform/loginGuard.js';
 import {
   DmsMaster, MASTER_TYPES, DmsHsn, DmsProduct, DmsLocation, DmsVendor, DmsCustomer, DmsPrice,
   DmsScheme, DmsProfile, DMS_USER_TYPES, DMS_USER_TYPE_CODES, DMS_REGIONS, LOCATION_TYPES,
 } from '../models/master.models.js';
 import { requirePage, DMS_PAGES, scopeFilter, assertCanSee } from '../middleware/context.js';
-import { DmsError, nextLocationCode, nextSeq, localDay } from '../services/core.service.js';
-import { DmsEntity } from '../models/entity.model.js';
+import { DmsError, nextLocationCode, nextSeq } from '../services/core.service.js';
+import { createDmsUser, updateDmsUser, employeeDetails, userFormOptions, teamProfiles } from '../services/user.service.js';
 import { linkCities, findState } from '../services/geo.service.js';
 
 const router = Router();
@@ -261,23 +260,39 @@ function cleanImg(v) {
 function cleanScopes(v) {
   if (!v || typeof v !== 'object') return undefined;
   const ids = (a) => (Array.isArray(a) ? a.filter(isId) : []);
+  // only the lists that were sent: saving the area must not clear the other rights, and the other way round
   return {
-    regions: (Array.isArray(v.regions) ? v.regions : []).filter((r) => DMS_REGIONS.includes(r)),
-    locationTypes: (Array.isArray(v.locationTypes) ? v.locationTypes : []).filter((t) => Object.keys(LOCATION_TYPES).includes(t)),
-    categories: ids(v.categories),
-    brands: ids(v.brands),
+    ...(v.regions !== undefined ? { regions: (Array.isArray(v.regions) ? v.regions : []).filter((r) => DMS_REGIONS.includes(r)) } : {}),
+    ...(v.locationTypes !== undefined ? { locationTypes: (Array.isArray(v.locationTypes) ? v.locationTypes : []).filter((t) => Object.keys(LOCATION_TYPES).includes(t)) } : {}),
+    ...(v.categories !== undefined ? { categories: ids(v.categories) } : {}),
+    ...(v.brands !== undefined ? { brands: ids(v.brands) } : {}),
   };
 }
-const FIELD_LABEL = { displayName: 'User Name', userType: 'User Type', location: 'Location', status: 'Status', pages: 'Rights', profileImg: 'Profile Img', scopes: 'Region / Location / Category / Brand', phone: 'Mobile No.' };
+
+const MAPPED = [{ path: 'department', select: 'data.name' }, { path: 'reportsTo', select: 'displayName loginId userType' }];
+const actorOf = (req) => ({ loginId: req.dms.loginId, name: req.dms.displayName, userId: req.user._id, isAdmin: req.dms.isAdmin });
+
+/** Dropdowns of the user form: zones, states, cities, departments, designations and possible managers. */
+router.get('/user-options', requirePage('m_users'), asyncHandler(async (_req, res) => sendSuccess(res, { data: await userFormOptions() })));
+/** My Teams: everyone below the signed-in user in the Reports To chain; an Admin sees the whole company. */
+router.get('/my-team', requirePage('hr_myteams'), asyncHandler(async (req, res) => {
+  const fields = 'loginId displayName userType status scopes department reportsTo user';
+  const list = req.dms.isAdmin
+    ? await DmsProfile.find({ userType: { $ne: 'Admin' } }).select(fields).sort({ displayName: 1 }).lean()
+    : await teamProfiles(req.dms.profile?._id, fields);
+  sendSuccess(res, { data: await DmsProfile.populate(list, [...MAPPED, { path: 'user', select: 'phone', model: User }]) });
+}));
 
 router.get('/users', requirePage('m_users'), asyncHandler(async (req, res) => {
   const { skip, perPage, page } = parsePagination(req.query);
   const q = {};
   if (req.query.status) q.status = req.query.status;
   if (req.query.userType) q.userType = req.query.userType;
+  if (isId(req.query.department)) q.department = req.query.department;
+  if (DMS_REGIONS.includes(req.query.region)) q['scopes.regions'] = req.query.region;
   if (req.query.search) q.$or = [{ loginId: new RegExp(esc(req.query.search), 'i') }, { displayName: new RegExp(esc(req.query.search), 'i') }];
   const [rows, total] = await Promise.all([
-    DmsProfile.find(q).select('-profileImg -history').populate({ path: 'user', select: 'email phone isActive', model: User }).populate('location', 'name code').sort({ createdAt: -1 }).skip(skip).limit(perPage).lean(),
+    DmsProfile.find(q).select('-profileImg -history').populate({ path: 'user', select: 'email phone isActive', model: User }).populate('location', 'name code').populate(MAPPED).sort({ createdAt: -1 }).skip(skip).limit(perPage).lean(),
     DmsProfile.countDocuments(q),
   ]);
   sendPaginated(res, { data: rows, total, page, perPage });
@@ -292,87 +307,29 @@ router.get('/users/:id', requirePage('m_users'), asyncHandler(async (req, res) =
   if (!isId(req.params.id)) throw new DmsError('Invalid id', 400);
   const p = await DmsProfile.findById(req.params.id).select('-history').populate({ path: 'user', select: 'email phone isActive', model: User }).populate('location', 'name code').lean();
   if (!p) throw new DmsError('Not found', 404);
-  sendSuccess(res, { data: p });
+  const reportsToUser = p.reportsTo ? await DmsProfile.findById(p.reportsTo).select('displayName loginId userType').lean() : null;
+  sendSuccess(res, { data: { ...p, reportsToUser, employee: await employeeDetails(p) } });
 }));
-router.post('/users', requirePage('m_users'), asyncHandler(async (req, res) => {
-  const { displayName, password, userType, phone, email, status = 'Active', location, pages = [] } = req.body;
-  const profileImg = cleanImg(req.body.profileImg);
-  const scopes = cleanScopes(req.body.scopes);
-  const missing = Object.fromEntries(['displayName', 'password', 'userType', 'email', 'phone'].filter((k) => !req.body[k]).map((k) => [k, ['Required']]));
-  if (Object.keys(missing).length) throw new DmsError('Please fill all required fields', 422, missing);
-  if (!/^\d{10}$/.test(String(phone).trim())) throw new DmsError('Mobile No. must be 10 digits', 422, { phone: ['10 digits'] });
-  if (String(password).length < 8) throw new DmsError('Password must be at least 8 characters', 422, { password: ['Min 8 characters'] });
-  if (!DMS_USER_TYPES.includes(userType)) throw new DmsError('Invalid user type');
-  // Location users belong to one location; the sales hierarchy (Sales Head, ASM …) may instead get Region / Location Type rights.
-  if (userType === 'Location User' && !isId(location)) throw new DmsError('Location is required for a Location User', 422, { location: ['Required'] });
-  const loc = isId(location) ? await DmsLocation.findById(location).lean() : null;
-  // Login IDs are unique across ALL companies, so an auto-generated one skips numbers another company already took.
-  let loginId = req.body.loginId ? String(req.body.loginId).toUpperCase() : '';
-  if (!loginId) {
-    const stem = loc ? (loc.code.startsWith('IN') ? 'INUSR' : 'DEUSR') + loc.code.slice(2, 6) : 'INUSR';
-    for (let n = 0; n < 200; n += 1) {
-      loginId = `${stem}${await nextSeq('USR')}`;
-      if (!(await loginIdTaken(loginId))) break;
-    }
-  }
-  const [firstName, ...rest] = String(displayName).trim().split(/\s+/);
-  if (await loginIdTaken(loginId)) throw new DmsError(`Login ID ${loginId} is already in use`, 409, { loginId: ['Already in use'] });
-  const user = await User.create({
-    email: String(email).toLowerCase(), password: await User.hashPassword(String(password)), firstName, lastName: rest.join(' ') || '-', phone,
-    role: 'DMS_USER', isActive: status === 'Active',
-  });
-  const profile = await DmsProfile.create({
-    user: user._id, loginId, displayName, userType, location: loc?._id, status,
-    pages: pages.filter((p) => DMS_PAGES.includes(p)),
-    ...(profileImg ? { profileImg } : {}),
+/** Profile fields cleaned here: page rights, right scopes and the profile picture. */
+function userExtras(body) {
+  const img = cleanImg(body.profileImg);
+  const scopes = cleanScopes(body.scopes);
+  return {
+    ...(Array.isArray(body.pages) ? { pages: body.pages.filter((p) => DMS_PAGES.includes(p)) } : {}),
+    ...(img !== undefined ? { profileImg: img } : {}),
     ...(scopes ? { scopes } : {}),
-    history: [{ at: new Date(), by: req.dms.loginId, change: 'Created' }],
-  });
-  if (userType === 'Employee') {
-    const existingEmp = await DmsEntity.exists({ type: 'employee', 'data.loginId': loginId });
-    if (!existingEmp) {
-      const docNo = `EMP${String(await nextSeq('ENT:employee')).padStart(4, '0')}`;
-      await DmsEntity.create({
-        type: 'employee', docNo, status, location: loc?._id || null, ownerLoginId: loginId.toLowerCase(),
-        createdBy: req.user._id, createdByName: req.dms.displayName,
-        data: {
-          name: displayName, phone, email: String(email).toLowerCase(), loginId,
-          profile: String(profile._id), profile_label: `${displayName} (${loginId})`,
-          joiningDate: localDay(),
-          ...(loc ? { location: String(loc._id), location_label: `${loc.name}, ${loc.city}`, locationType: loc.locationType, city: loc.city, state: loc.state } : {}),
-        },
-        actions: [{ by: req.dms.displayName, action: 'Created (from Admin/Users)' }],
-      });
-    }
-  }
-  sendCreated(res, { data: profile, message: `User created. Login ID: ${loginId}` });
+  };
+}
+router.post('/users', requirePage('m_users'), asyncHandler(async (req, res) => {
+  const body = req.body || {};
+  const profile = await createDmsUser(body, actorOf(req), userExtras(body));
+  sendCreated(res, { data: profile, message: `User created. Login ID: ${profile.loginId}` });
 }));
 router.put('/users/:id', requirePage('m_users'), asyncHandler(async (req, res) => {
-  const profile = await DmsProfile.findById(req.params.id);
+  const profile = isId(req.params.id) ? await DmsProfile.findById(req.params.id) : null;
   if (!profile) throw new DmsError('Not found', 404);
-  const b = pick(req.body, ['displayName', 'userType', 'location', 'status', 'pages']);
-  if (b.pages) b.pages = b.pages.filter((p) => DMS_PAGES.includes(p));
-  const img = cleanImg(req.body.profileImg);
-  if (img !== undefined) b.profileImg = img;
-  const scopes = cleanScopes(req.body.scopes);
-  if (scopes) b.scopes = scopes;
-  const same = (k) => JSON.stringify(k === 'location' ? String(profile.location || '') : profile.toObject()[k] ?? '') === JSON.stringify(k === 'location' ? String(b.location || '') : b[k] ?? '');
-  const changed = Object.keys(b).filter((k) => !same(k)).map((k) => FIELD_LABEL[k] || k);
-  if (req.body.phone !== undefined) {
-    const cur = await User.findById(profile.user).select('phone').lean();
-    if (String(cur?.phone || '') !== String(req.body.phone)) changed.push(FIELD_LABEL.phone);
-  }
-  if (req.body.password) changed.push('Password');
-  profile.set(b);
-  if (changed.length) profile.history.push({ at: new Date(), by: req.dms.loginId, change: `Updated: ${changed.join(', ')}` });
-  await profile.save();
-  const userUpd = { isActive: profile.status === 'Active' };
-  if (req.body.phone !== undefined) userUpd.phone = req.body.phone;
-  if (req.body.password) {
-    if (String(req.body.password).length < 8) throw new DmsError('Password must be at least 8 characters');
-    userUpd.password = await User.hashPassword(String(req.body.password));
-  }
-  await User.updateOne({ _id: profile.user }, userUpd);
+  const body = req.body || {};
+  await updateDmsUser(profile, body, actorOf(req), userExtras(body));
   sendSuccess(res, { data: profile, message: 'Updated successfully' });
 }));
 

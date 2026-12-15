@@ -63,6 +63,23 @@ test('super admin adds locations and users to a company', async ({ page }) => {
   await page.getByRole('button', { name: 'Save' }).click();
   await expect(page.locator('.dms-alert.ok')).toContainText(`${code}RAVI`, { timeout: 30_000 });
   await expect(page.getByRole('cell', { name: `${code}RAVI` })).toBeVisible();
+  // State Head with an area; Employee shows the onboarding fields
+  await page.getByRole('button', { name: 'Add User' }).click();
+  await page.getByLabel(/^Name\b/).fill('Asha Head');
+  await page.getByLabel('Role').selectOption('Employee');
+  await expect(page.getByLabel('PAN Card No.')).toBeVisible();
+  await expect(page.getByText('This company has no department yet.')).toBeVisible();
+  await page.getByLabel('Role').selectOption('State Head');
+  await page.getByRole('checkbox', { name: 'NORTH' }).check();
+  await page.getByRole('checkbox', { name: 'Uttar Pradesh' }).check();
+  await page.getByLabel('Reports To').selectOption('TOP');
+  await page.screenshot({ path: 'test-results/super-add-head.png' });
+  await page.getByLabel('Mobile No.').fill('9876501235');
+  await page.getByLabel('Email').fill(`asha@${code.toLowerCase()}.test`);
+  await page.getByLabel('Login ID (optional)').fill(`${code}ASHA`);
+  await page.getByLabel('Password').fill(PW);
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.locator('.dms-alert.ok')).toContainText(`${code}ASHA`, { timeout: 30_000 });
   await page.screenshot({ path: 'test-results/super-add-dms.png', fullPage: true });
 
   // Service: ASP with a login, then an Engineer under it

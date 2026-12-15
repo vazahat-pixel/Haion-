@@ -209,8 +209,10 @@ test('mobile: selfie upload, offline punch time window, assigned user updates ow
 
 test('HRMS Employee Master maps to Admin/Users and Location Master', async () => {
   const a = api();
+  const dept = ok(await a.post('/entities/department', { name: 'Stores' }), 201);
   const u = ok(await a.post('/users', {
-    displayName: 'Auto Sync Emp', userType: 'Employee', location: ctx.ho._id, email: 'syncemp@test.local', phone: '9100000088', password: 'Password123!',
+    displayName: 'Auto Sync Emp', userType: 'Employee', location: ctx.ho._id, email: 'syncemp@test.local', phone: '9100000088', password: 'Password123!', department: dept._id, reportsTo: 'TOP',
+    employee: { fatherName: 'Ram Lal', dob: '1995-04-10', gender: 'Male', joiningDate: '2026-11-01', panNo: 'ABCDE1234F', aadhaarNo: '123456789012', address: 'Noida' },
   }), 201);
   const emps = ok(await a.get('/entities/employee?perPage=50'));
   const synced = emps.find((x) => x.data.loginId === u.loginId);

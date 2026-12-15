@@ -128,7 +128,7 @@ test('suspend / modules / admin password reset', async () => {
 test('company detail lists every role, users and locations of that company only', async () => {
   const s = api('/api/platform', saToken);
   const h = ok(await s.get('/companies/HAION'));
-  assert.equal(h.dms.roles.length, 11);
+  assert.equal(h.dms.roles.length, 12);
   assert.equal(h.service.roles.length, 8);
   assert.ok(h.locations.some((l) => l.name === 'Haion HQ'));
   assert.ok(h.service.users.some((u) => u.loginId === 'PY0003'));
@@ -150,10 +150,15 @@ test('super admin adds locations and users with roles inside a company', async (
   assert.notEqual(dl.code, ho.code);
   assert.equal((await s.post('/companies/BETA/dms/users', { displayName: 'Loc User', userType: 'Location User', email: 'lu@beta.test', phone: '9876543210', password: 'Passw0rd!' })).status, 422, 'Location User needs a location');
   const u = ok(await s.post('/companies/BETA/dms/users', { displayName: 'Beta Dealer User', userType: 'Location User', location: dl._id, email: 'lu@beta.test', phone: '9876543210', password: 'Passw0rd!' }), 201);
-  const se = ok(await s.post('/companies/BETA/dms/users', { displayName: 'Beta Sales', userType: 'Sales Executive', loginId: 'BETASE1', email: 'se@beta.test', phone: '9876543211', password: 'Passw0rd!' }), 201);
+  const se = ok(await s.post('/companies/BETA/dms/users', { displayName: 'Beta Sales', userType: 'Sales Executive', reportsTo: 'TOP', scopes: { states: ['Uttar Pradesh'] }, loginId: 'BETASE1', email: 'se@beta.test', phone: '9876543211', password: 'Passw0rd!' }), 201);
   assert.equal(se.loginId, 'BETASE1');
-  assert.equal((await s.post('/companies/BETA/dms/users', { displayName: 'Dup', userType: 'Sales Executive', loginId: 'BETASE1', email: 'd@beta.test', phone: '9876543212', password: 'Passw0rd!' })).status, 409);
-  assert.equal((await s.post('/companies/BETA/dms/users', { displayName: 'Clash', userType: 'Sales Executive', loginId: 'PY0003', email: 'c@beta.test', phone: '9876543213', password: 'Passw0rd!' })).status, 409, 'Haion Login ID refused');
+  assert.equal((await s.post('/companies/BETA/dms/users', { displayName: 'Dup', userType: 'Sales Executive', reportsTo: 'TOP', scopes: { states: ['Uttar Pradesh'] }, loginId: 'BETASE1', email: 'd@beta.test', phone: '9876543212', password: 'Passw0rd!' })).status, 409);
+  assert.equal((await s.post('/companies/BETA/dms/users', { displayName: 'Clash', userType: 'Sales Executive', reportsTo: 'TOP', scopes: { states: ['Uttar Pradesh'] }, loginId: 'PY0003', email: 'c@beta.test', phone: '9876543213', password: 'Passw0rd!' })).status, 409, 'Haion Login ID refused');
+  // the Add User form offers this company's own people as managers
+  const opts = ok(await s.get('/companies/BETA/dms/user-options'));
+  assert.ok(opts.managers.some((m) => m.name.includes('BETASE1')) && !opts.managers.some((m) => m.name.includes('PY0003')));
+  const noState = await s.post('/companies/BETA/dms/users', { displayName: 'Head', userType: 'State Head', reportsTo: 'TOP', email: 'sth@beta.test', phone: '9876543219', password: 'Passw0rd!' });
+  assert.deepEqual([noState.status, Object.keys(noState.body.errors)], [422, ['states']]);
   const login = await loginAs(u.loginId, 'Passw0rd!');
   assert.equal(login.status, 200, 'the new Distributor user signs in');
   const me = ok(await api('/api/dms', login.body.data.accessToken).get('/me'));

@@ -1,6 +1,7 @@
 /* Super Admin: add a location or a user (with a role) inside one company's Distributor or Service panel. */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Field, Input, Select, Alert, Modal, Btn } from '@/distributor/components/ui';
+import { UserMappingFields, EMPTY_MAPPING, mappingBody } from '@/distributor/components/UserMapping';
 import { STATES, stateCodeOf } from '@/distributor/pages/masters.config';
 import { call } from './api';
 
@@ -13,7 +14,7 @@ const TITLES = { 'dms-location': 'Add Distributor Location', 'dms-user': 'Add Di
 const PATHS = { 'dms-location': 'dms/locations', 'dms-user': 'dms/users', 'service-location': 'service/locations', 'service-user': 'service/users' };
 const START = {
   'dms-location': { name: '', locationType: '', state: '', stateCode: '', city: '', billingAddress: '', phone: '', parent: '' },
-  'dms-user': { displayName: '', userType: '', location: '', email: '', phone: '', loginId: '', password: '' },
+  'dms-user': { displayName: '', userType: '', location: '', email: '', phone: '', loginId: '', password: '', ...EMPTY_MAPPING },
   'service-location': { name: '', locationType: '', state: '', stateCode: '', city: '', address: '', phone: '', loginId: '', password: '' },
   'service-user': { displayName: '', userType: '', location: '', loginId: '', password: '' },
 };
@@ -31,6 +32,10 @@ export default function AddModal({ kind, company, data, dmsRoles, onClose, onDon
   const [errors, setErrors] = useState({});
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
+  const [opts, setOpts] = useState(null); // zones, states, departments, managers of this company
+  useEffect(() => {
+    if (kind === 'dms-user') call(`/companies/${company.code}/dms/user-options`).then((r) => setOpts(r.data)).catch((x) => setMsg(x.message));
+  }, [kind, company.code]);
   const set = (k) => (e) => setV((s) => ({ ...s, [k]: e.target.value }));
   const submit = async () => {
     const er = {};
@@ -44,7 +49,8 @@ export default function AddModal({ kind, company, data, dmsRoles, onClose, onDon
     if (Object.keys(er).length) { setMsg('Please correct the highlighted fields.'); return; }
     setBusy(true); setMsg('');
     try {
-      const body = Object.fromEntries(Object.entries(v).filter(([, x]) => x !== ''));
+      const { regions, states, cities, department, reportsTo, employee, ...own } = v;
+      const body = { ...Object.fromEntries(Object.entries(own).filter(([, x]) => x !== '')), ...(kind === 'dms-user' ? mappingBody(opts, v) : {}) };
       const r = await call(`/companies/${company.code}/${PATHS[kind]}`, { method: 'POST', body });
       onDone(r.message);
     } catch (x) { setMsg(x.message); setErrors(Object.fromEntries(Object.entries(x.errors || {}).map(([k, a]) => [k, a?.[0]]))); setBusy(false); }
@@ -63,7 +69,7 @@ export default function AddModal({ kind, company, data, dmsRoles, onClose, onDon
   );
   return (
     <Modal open title={`${TITLES[kind]} — ${company.name}`} onClose={onClose}
-      footer={<><Btn variant="default" onClick={onClose}>Cancel</Btn><button type="button" className="dms-btn" disabled={busy} onClick={submit}>{busy ? 'Saving…' : 'Save'}</button></>}>
+      footer={<><Btn variant="default" onClick={onClose}>Cancel</Btn><button type="button" className="dms-btn" disabled={busy || (kind === 'dms-user' && !opts)} onClick={submit}>{busy ? 'Saving…' : 'Save'}</button></>}>
       <Alert>{msg}</Alert>
       <div className="dms-form">
         {kind === 'dms-location' && (
@@ -86,6 +92,7 @@ export default function AddModal({ kind, company, data, dmsRoles, onClose, onDon
             <Field label={v.userType === 'Location User' ? 'Location' : 'Location (optional)'} required={v.userType === 'Location User'} error={E('location')}>
               <Select options={locOptions(data.locations, DMS_LOC)} value={v.location} onChange={set('location')} placeholder="No location" />
             </Field>
+            <UserMappingFields opts={opts} v={v} setV={setV} errors={errors} masterHint="This company has no department yet. Its Admin adds them in Master Management → Department Master." />
             <Field label="Mobile No." required error={E('phone')}><Input value={v.phone} onChange={set('phone')} maxLength={10} /></Field>
             <Field label="Email" required error={E('email')}><Input type="email" value={v.email} onChange={set('email')} /></Field>
             <Field label="Login ID (optional)" error={E('loginId')}><Input value={v.loginId} onChange={set('loginId')} placeholder="Auto-generated if empty" autoComplete="off" /></Field>

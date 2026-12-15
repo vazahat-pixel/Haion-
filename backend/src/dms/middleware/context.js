@@ -7,6 +7,7 @@
 import { DmsProfile, DmsLocation } from '../models/master.models.js';
 import { DmsError } from '../services/core.service.js';
 import { ENTITY_PAGES } from '../entities.config.js';
+import { areaFilter } from '../services/geo.service.js';
 
 /** Page keys (mirrors the reference sidebar). Used for per-user page rights. */
 export const DMS_PAGES = [...new Set([
@@ -47,13 +48,12 @@ export async function dmsContext(req, res, next) {
       throw new DmsError('You do not have access to the Distributor panel', 403);
     }
     let allowed = isAdmin ? null : profile.location ? await descendantsOf(profile.location._id) : [];
-    // "Update User Permission" → Region and Location Type rights narrow the locations a non-admin user can see.
+    // The area of the user (zone → state → city) and the Location Type rights narrow the locations a non-admin user can see.
     // A user with a location keeps it and sees the matching locations below it; a user without a location
-    // (e.g. a Sales Head) sees every location matching the ticked regions / location types.
+    // (e.g. a State Head) sees every location of the area / of the ticked location types.
     const sc = profile?.scopes;
-    if (!isAdmin && (sc?.regions?.length || sc?.locationTypes?.length)) {
-      const q = {};
-      if (sc.regions?.length) q.region = { $in: sc.regions };
+    if (!isAdmin && (sc?.regions?.length || sc?.states?.length || sc?.locationTypes?.length)) {
+      const q = await areaFilter(sc);
       if (sc.locationTypes?.length) q.locationType = { $in: sc.locationTypes };
       const match = new Set((await DmsLocation.find(q).select('_id').lean()).map((l) => String(l._id)));
       const own = profile.location ? String(profile.location._id) : null;

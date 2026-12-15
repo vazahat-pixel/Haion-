@@ -103,6 +103,11 @@ export function Field({ label, required, error, children, full }) {
 }
 
 export const Input = ({ error, className = '', ...p }) => <input className={`dms-input ${error ? 'err' : ''} ${className}`} {...p} />;
+/** Format rule of a text field (PAN, Aadhaar, IFSC …): browser check, hint, and capitals without spaces while typing. */
+export const ruleProps = (fd, set) => ({
+  ...(fd.re ? { pattern: fd.re.replace(/^\^|\$$/g, ''), title: fd.hint, placeholder: fd.hint } : {}),
+  ...(fd.up ? { onChange: (e) => set(e.target.value.toUpperCase().replace(/\s/g, '')) } : {}),
+});
 export const TextArea = ({ error, ...p }) => <textarea className={error ? 'err' : ''} {...p} />;
 export function Select({ options = [], placeholder = 'Please Select', error, ...p }) {
   return (

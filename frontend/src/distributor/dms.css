@@ -248,6 +248,10 @@
 .dms-perm-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .dms-perm-grid label { display: flex; gap: 6px; align-items: center; font-size: 13px; font-weight: 400; padding: 8px 0; border-bottom: 1px solid #eee; }
 @media (max-width: 900px) { .dms-perm-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.dms-wrap-any { display: inline-block; max-width: 150px; overflow-wrap: anywhere; }
+.dms-ticks { max-height: 210px; overflow-y: auto; border: 1px solid #dbe2ef; border-radius: 12px; padding: 4px 10px; }
+.dms-ticks label { border: 0; }
+.dms-form > .dms-form-h { display: block; margin: 8px 0 0; padding-bottom: 8px; font-size: 15px; font-weight: 700; border-bottom: 1px solid #dbe2ef; }
 .dms-row-acts { display: inline-flex; gap: 8px; align-items: center; }
 
 /* ── table inputs on generic records (quote lines, claim travel lines, target products) ── */

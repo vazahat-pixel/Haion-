@@ -214,12 +214,12 @@ export const DmsScheme = tenantModel('DmsScheme', schemeSchema);
 /* DMS user profile — links a Haion login (User) to a DMS user type + location + page rights */
 export const DMS_USER_TYPES = [
   'Admin', 'Sales Head', 'Regional Sales Head', 'State Head', 'Area Sales Manager',
-  'Territory Sales Manager', 'Sales Executive', 'Location User', 'ISP/ISD', 'Director', 'Employee',
+  'Territory Sales Manager', 'Sales Executive', 'Location User', 'ISP/ISD', 'Director', 'Employee', 'Office User',
 ];
 /** Short codes the reference shows next to each user type, e.g. "Admin ( ADMIN )". */
 export const DMS_USER_TYPE_CODES = {
   Admin: 'ADMIN', 'Sales Head': 'SLH', 'Regional Sales Head': 'RSH', 'State Head': 'STH', 'Area Sales Manager': 'ASM',
-  'Territory Sales Manager': 'TSM', 'Sales Executive': 'SE', 'Location User': 'USER', 'ISP/ISD': 'ISP', Director: 'DIR', Employee: 'EMP',
+  'Territory Sales Manager': 'TSM', 'Sales Executive': 'SE', 'Location User': 'USER', 'ISP/ISD': 'ISP', Director: 'DIR', Employee: 'EMP', 'Office User': 'OFC',
 };
 export const DMS_REGIONS = ['EAST', 'WEST', 'NORTH', 'SOUTH'];
 const profileSchema = new Schema(
@@ -229,13 +229,18 @@ const profileSchema = new Schema(
     displayName: { type: String, required: true },
     userType: { type: String, enum: DMS_USER_TYPES, required: true },
     location: { type: Schema.Types.ObjectId, ref: 'DmsLocation' },
+    department: { type: Schema.Types.ObjectId, ref: 'DmsEntity', default: null }, // Department Master (entity type "department")
+    // whom this user reports to; null = directly under the company Admin, missing = not mapped yet (older users)
+    reportsTo: { type: Schema.Types.ObjectId, ref: 'DmsProfile', index: true },
     pages: [{ type: String }], // page keys, e.g. "po", "po_approval"; empty + Admin = all
     status: { type: String, enum: STATUS, default: 'Active' },
     profileImg: String, // small data URL (reference: 220 x 220 image)
     // "Update User Permission" tabs in the reference: Region, Location Type, Product Category and Brand.
     // Empty list = no restriction.
     scopes: {
-      regions: [{ type: String, enum: DMS_REGIONS }],
+      regions: [{ type: String, enum: DMS_REGIONS }], // zone
+      states: [String], // area inside the zone(s)
+      cities: [String],
       locationTypes: [String],
       categories: [{ type: Schema.Types.ObjectId, ref: 'DmsMaster' }],
       brands: [{ type: Schema.Types.ObjectId, ref: 'DmsMaster' }],

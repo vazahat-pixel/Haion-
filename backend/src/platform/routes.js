@@ -18,7 +18,8 @@ import { DmsInvoice, DmsPurchaseOrder, DmsPayment } from '../dms/models/txn.mode
 import { CrmUserProfile, CrmModel, CrmPart, CRM_USER_TYPES } from '../crm/models/crm.masters.js';
 import { CrmPo, CrmDispatch, CrmClaim } from '../crm/models/crm.inventory.js';
 import { CrmJob, CrmCustomer } from '../crm/models/crm.job.js';
-import { nextLocationCode, nextSeq } from '../dms/services/core.service.js';
+import { nextLocationCode } from '../dms/services/core.service.js';
+import { createDmsUser, userFormOptions } from '../dms/services/user.service.js';
 import { loginIdTaken } from './loginGuard.js';
 
 const SECRET = `${env.jwtAccessSecret}::platform`;
@@ -266,42 +267,23 @@ router.post('/companies/:code/dms/locations', asyncHandler(async (req, res) => {
   });
 }));
 
+/** Dropdowns of the Distributor "Add User" form: zones, states, cities, departments and possible managers of this company. */
+router.get('/companies/:code/dms/user-options', asyncHandler(async (req, res) => {
+  await inCompany(req, res, 'dms', async () => sendSuccess(res, { data: await userFormOptions() }));
+}));
+
 /** Distributor user with a role. */
 router.post('/companies/:code/dms/users', asyncHandler(async (req, res) => {
   await inCompany(req, res, 'dms', async (company) => {
     const b = req.body || {};
-    const errors = need(b, ['displayName', 'userType', 'email', 'phone', 'password']);
-    if (b.userType && !DMS_USER_TYPES.includes(b.userType)) errors.userType = ['Invalid role'];
-    if (b.phone && !/^\d{10}$/.test(String(b.phone).trim())) errors.phone = ['10 digits'];
-    if (b.password && String(b.password).length < 8) errors.password = ['Min 8 characters'];
-    if (b.loginId && !/^[A-Za-z0-9]{3,30}$/.test(String(b.loginId).trim())) errors.loginId = ['3–30 letters/digits'];
-    if (b.userType === 'Location User' && !b.location) errors.location = ['Required for a Location User'];
-    if (Object.keys(errors).length) return fail(res, 'Please correct the highlighted fields', 422, errors);
-    let loc = null;
-    if (b.location) {
-      loc = await DmsLocation.findById(b.location).select('code name').lean().catch(() => null);
-      if (!loc) return fail(res, 'Location not found in this company', 422, { location: ['Not found'] });
+    let profile;
+    try { // same checks as Admin/Users of the company itself
+      profile = await createDmsUser({ ...b, status: 'Active' }, { loginId: req.superAdmin.loginId, name: 'Super Admin', isAdmin: true, createdNote: 'Created by Super Admin' });
+    } catch (e) {
+      if (e?.name === 'DmsError') return fail(res, e.message, e.statusCode, e.errors);
+      throw e;
     }
-    let loginId = b.loginId ? String(b.loginId).toUpperCase().trim() : '';
-    if (!loginId) {
-      const stem = loc ? (loc.code.startsWith('IN') ? 'INUSR' : 'DEUSR') + loc.code.slice(2, 6) : 'INUSR';
-      for (let n = 0; n < 200; n += 1) {
-        loginId = `${stem}${await nextSeq('USR')}`;
-        if (!(await loginIdTaken(loginId))) break;
-      }
-    }
-    if (await loginIdTaken(loginId)) return fail(res, `Login ID ${loginId} is already in use`, 409, { loginId: ['Already in use'] });
-    const [firstName, ...rest] = String(b.displayName).trim().split(/\s+/);
-    const user = await User.create({
-      email: String(b.email).toLowerCase().trim(), password: await User.hashPassword(String(b.password)), firstName, lastName: rest.join(' ') || '-',
-      phone: String(b.phone).trim(), role: 'DMS_USER', isActive: true,
-    });
-    try {
-      await DmsProfile.create({
-        user: user._id, loginId, displayName: String(b.displayName).trim(), userType: b.userType, location: loc?._id, status: 'Active',
-        history: [{ at: new Date(), by: req.superAdmin.loginId, change: 'Created by Super Admin' }],
-      });
-    } catch (e) { await User.deleteOne({ _id: user._id }); throw e; }
+    const { loginId } = profile;
     audit(req, 'PLATFORM_DMS_USER_CREATE', { company: company.code, loginId, userType: b.userType });
     return sendCreated(res, { data: { loginId, userType: b.userType }, message: `User created. Login ID: ${loginId}. The company Admin can give page rights from Master Management → Users.` });
   });

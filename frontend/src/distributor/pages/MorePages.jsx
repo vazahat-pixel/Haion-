@@ -4,6 +4,7 @@ import { Briefcase, Gauge, FileBarChart, Users, MapPin, Upload } from 'lucide-re
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, Legend } from 'recharts';
 import { dms, useDmsQuery, useDmsMutation, useLookups, apiError, fmt } from '../api';
 import { PageTitle, Btn, BackBtn, DataTable, Field, Input, Select, Alert, Panel, KV, Status, TextArea, locOpt, prodOpt } from '../components/ui';
+import { areaText } from '../components/UserMapping';
 import { FilterBar } from './MasterPages';
 import { Report, useLocProdOpts } from './ReportPages';
 import { EntityList } from './EntityPages';
@@ -68,16 +69,17 @@ export function SalaryGenerate() {
 }
 
 export function MyTeams() {
-  const { data: mine } = useDmsQuery('ent-mine-employee', '/entities/employee', { view: 'mine', perPage: 1 });
-  const me = mine?.data?.data?.[0];
-  const { data, isFetching } = useDmsQuery('team', '/entities/employee', { f_manager: me?._id, perPage: 100 }, { enabled: Boolean(me) });
-  if (mine && !me) return <><PageTitle icon={Users}>My Teams</PageTitle><Alert>No employee record is linked to your login ID.</Alert></>;
+  // everyone below this person in the Reports To chain (an Admin sees the whole company)
+  const { data, isFetching } = useDmsQuery('my-team', '/my-team');
   return (
     <>
       <PageTitle icon={Users}>My Teams</PageTitle>
-      <DataTable loading={isFetching} rows={data?.data || []} columns={[
-        { key: '#', label: 'S.No' }, { key: 'docNo', label: 'Employee Id' }, { key: 'name', label: 'Name', render: (r) => r.data.name, text: (r) => r.data.name },
-        { key: 'phone', label: 'Phone', render: (r) => r.data.phone }, { key: 'status', label: 'Status', render: (r) => <Status value={r.status} /> },
+      <DataTable loading={isFetching && !data} rows={data?.data || []} columns={[
+        { key: '#', label: 'S.No' }, { key: 'loginId', label: 'Login Id' }, { key: 'displayName', label: 'Name' }, { key: 'userType', label: 'User Type' },
+        { key: 'department', label: 'Department', render: (r) => r.department?.data?.name || '', text: (r) => r.department?.data?.name || '' },
+        { key: 'area', label: 'Area', render: (r) => areaText(r.scopes), text: (r) => areaText(r.scopes) },
+        { key: 'boss', label: 'Reports To', render: (r) => r.reportsTo?.displayName || '', text: (r) => r.reportsTo?.displayName || '' },
+        { key: 'phone', label: 'Phone', render: (r) => r.user?.phone, text: (r) => r.user?.phone || '' }, { key: 'status', label: 'Status', render: (r) => <Status value={r.status} /> },
       ]} />
     </>
   );

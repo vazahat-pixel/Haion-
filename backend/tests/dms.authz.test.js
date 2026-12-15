@@ -139,7 +139,7 @@ test('Update User Permission rights: Region / Location Type narrow the locations
   ok(await a.put(`/locations/${ctx.b1._id}`, { region: 'EAST' }));
   ok(await a.put(`/locations/${ctx.b2._id}`, { region: 'WEST' }));
   // a Sales Head without a location sees every location of the ticked region
-  const sh = ok(await a.post('/users', { displayName: 'Sales Head', email: 'sh@test.local', phone: '9200000005', password: 'Password123!', userType: 'Sales Head', pages: ['home', 'r_inventory'], scopes: { regions: ['EAST'] } }), 201);
+  const sh = ok(await a.post('/users', { displayName: 'Sales Head', email: 'sh@test.local', phone: '9200000005', password: 'Password123!', userType: 'Sales Head', reportsTo: 'TOP', pages: ['home', 'r_inventory'], scopes: { regions: ['EAST'] } }), 201);
   const shTok = jwt.sign({ userId: (await User.findOne({ email: 'sh@test.local' }))._id }, env.jwtAccessSecret, { expiresIn: '1h' });
   let locs = ok(await api(shTok).get('/lookups')).locations.map((l) => l._id);
   assert.deepEqual(locs, [ctx.b1._id]);

@@ -328,7 +328,7 @@ const REFERENCE_UI = {
     fields: [
       f('taskName', 'Task Name', 'text', { req: 1 }), f('subject', 'Task Subject', 'text', { req: 1 }), f('details', 'Task Details', 'textarea', { full: 1 }),
       f('status', 'Status', 'select', { opts: ['Pending', 'In-Progress', 'Open', 'Done'], def: 'Pending' }),
-      f('userType', 'Assign User Type', 'select', { opts: ['Admin', 'Sales Head', 'Regional Sales Head', 'State Head', 'Area Sales Manager', 'Territory Sales Manager', 'Sales Executive', 'Location User', 'ISP/ISD', 'Director', 'Employee'] }),
+      f('userType', 'Assign User Type', 'select', { opts: ['Admin', 'Sales Head', 'Regional Sales Head', 'State Head', 'Area Sales Manager', 'Territory Sales Manager', 'Sales Executive', 'Location User', 'ISP/ISD', 'Director', 'Employee', 'Office User'] }),
       f('assignedTo', 'Assign To', 'ref', { ref: 'profile', req: 1 }), keep('date', 'Date', 'date'),
     ],
     cols: ['taskName', 'subject', 'details', 'assignedTo', 'status', 'createdByName', 'createdAt'], colLabels: { assignedTo: 'Assigned To', createdAt: 'Entry Date' }, snoLabel: '#',
@@ -371,6 +371,10 @@ const REFERENCE_UI = {
       f('designation', 'Designation', 'ref', { ref: 'designation' }), f('manager', 'Reporting Manager', 'ref', { ref: 'employee' }),
       f('employmentType', 'Employment Type', 'select', { opts: ['Permanent', 'Contract', 'Probation', 'Intern'], def: 'Permanent' }),
       f('basicSalary', 'Basic Salary (monthly)', 'number', { min: 0 }), f('hra', 'HRA', 'number', { min: 0 }), f('allowances', 'Other Allowances', 'number', { min: 0 }), f('pfPercent', 'PF % (on basic)', 'number', { min: 0 }),
+      // identity and bank details taken at onboarding
+      f('panNo', 'PAN Card No.', 'text', { up: 1, re: '^[A-Z]{5}[0-9]{4}[A-Z]$', hint: '10 characters, e.g. ABCDE1234F' }), f('aadhaarNo', 'Aadhaar No.', 'text', { up: 1, re: '^[0-9]{12}$', hint: '12 digits' }),
+      f('uanNo', 'UAN (PF) No.', 'text', { up: 1, re: '^[0-9]{12}$', hint: '12 digits' }), f('bankHolder', 'Bank Account Holder'), f('bankName', 'Bank Name'),
+      f('bankAccountNo', 'Bank Account No.', 'text', { up: 1, re: '^[0-9]{9,18}$', hint: '9 to 18 digits' }), f('bankIfsc', 'IFSC Code', 'text', { up: 1, re: '^[A-Z]{4}0[A-Z0-9]{6}$', hint: '11 characters, e.g. HDFC0001234' }),
     ],
     cols: ['docNo', 'name', 'city', 'state', 'locationType', 'status'], colLabels: { name: 'Emp. Name', locationType: 'Location Type' }, snoLabel: '#', actionCol: 'view-edit',
     addLabel: 'Add New Employee', addTitle: 'Add Employee',
@@ -447,3 +451,10 @@ for (const [k, o] of Object.entries(REFERENCE_UI)) Object.assign(ENTITY_TYPES[k]
 
 /** Which pages exist per type (for the page-right catalogue). */
 export const ENTITY_PAGES = [...new Set(Object.values(ENTITY_TYPES).flatMap((c) => [c.page, c.selfPage, c.approvePage].filter(Boolean)))];
+
+/** Employee Master fields asked when a user of type Employee is added (Admin/Users, Super Admin). The rest comes from the user itself. */
+const REQUIRED_AT_ONBOARDING = ['fatherName', 'dob', 'gender', 'joiningDate', 'panNo', 'aadhaarNo', 'address'];
+export const ONBOARDING_FIELDS = [
+  'fatherName', 'dob', 'gender', 'maritalStatus', 'joiningDate', 'designation', 'employmentType', 'panNo', 'aadhaarNo', 'uanNo', 'address', 'permanentAddress', 'pincode',
+  'emergencyPerson', 'emergencyPhone', 'emergencyRelation', 'bankHolder', 'bankName', 'bankAccountNo', 'bankIfsc', 'basicSalary', 'hra', 'allowances', 'pfPercent',
+].map((n) => { const x = ENTITY_TYPES.employee.fields.find((y) => y.n === n); return REQUIRED_AT_ONBOARDING.includes(n) ? { ...x, req: 1 } : x; });
